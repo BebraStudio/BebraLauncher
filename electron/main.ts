@@ -480,16 +480,16 @@ async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> 
   if (!modulePathValue) throw new Error("Метаданные NeoForge содержат пустой путь к Java-модулям.");
 
   const moduleFiles = modulePathValue.split(path.delimiter).filter(Boolean);
-  const missing = moduleFiles.filter(file => !path.isAbsolute(file) || !fsSyncExists(file));
-  if (missing.length) {
-    throw new Error(\`Не найдены библиотеки NeoForge для Java-модулей (\${missing.length}). Перезапусти установку NeoForge в этой сборке.\`);
+  const checks = await Promise.all(moduleFiles.map(async file => {
+    if (!path.isAbsolute(file)) return false;
+    const stat = await fs.stat(file).catch(() => null);
+    return Boolean(stat?.isFile());
+  }));
+  const missingCount = checks.filter(exists => !exists).length;
+  if (missingCount) {
+    throw new Error(`Не найдены библиотеки NeoForge для Java-модулей (${missingCount}). Перезапусти установку NeoForge в этой сборке.`);
   }
   return args;
-}
-
-function fsSyncExists(filePath: string): boolean {
-  try { return require("node:fs").statSync(filePath).isFile(); }
-  catch { return false; }
 }
 
 async function copyVersionMetadataFiles(source: string, destination: string) {
