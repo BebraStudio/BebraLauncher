@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText } from "lucide-react";
+import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText, Search, Package, Trash2 } from "lucide-react";
 
-type Tab = "home" | "instances" | "versions" | "skins" | "news" | "settings";
+type Tab = "home" | "instances" | "mods" | "versions" | "skins" | "news" | "settings";
 const nav = [
   { id: "home" as const, label: "Главная", icon: Home },
   { id: "instances" as const, label: "Мои сборки", icon: Layers3 },
+  { id: "mods" as const, label: "Моды", icon: Package },
   { id: "versions" as const, label: "Версии", icon: Download },
   { id: "skins" as const, label: "Скины", icon: Shirt },
   { id: "news" as const, label: "Новости", icon: Newspaper },
@@ -40,9 +41,20 @@ export default function App() {
   const [minecraftDirectory, setMinecraftDirectory] = useState<{ path: string; exists: boolean; installedVersions: string[] } | null>(null);
   const [runtime, setRuntime] = useState<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>({ javaPath: "", javaVersion: "Проверяем…", minRam: 1, maxRam: 4, totalRam: 8 });
   const [savingRuntime, setSavingRuntime] = useState(false);
+  type ModrinthHit = { projectId: string; slug: string; title: string; description: string; author: string; downloads: number; iconUrl?: string };
+  type InstalledMod = { projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string };
+  const [modQuery, setModQuery] = useState("");
+  const [modResults, setModResults] = useState<ModrinthHit[]>([]);
+  const [installedMods, setInstalledMods] = useState<InstalledMod[]>([]);
+  const [searchingMods, setSearchingMods] = useState(false);
+  const [installingMod, setInstallingMod] = useState("");
+  const [loadingInstalledMods, setLoadingInstalledMods] = useState(false);
 
   useEffect(() => { if (profile) localStorage.setItem("bebra-active-profile", profile); }, [profile]);
   useEffect(() => { localStorage.setItem("bebra-nickname", nickname); }, [nickname]);
+  useEffect(() => {
+    if (tab === "mods" && profile) void loadInstalledMods(profile);
+  }, [tab, profile]);
   useEffect(() => {
     const offStatus = window.bebra.onStatus(value => {
       setStatus(value.message);
@@ -215,6 +227,43 @@ export default function App() {
     finally { setImporting(false); }
   }
 
+  async function loadInstalledMods(profileId: string) {
+    setLoadingInstalledMods(true);
+    try { setInstalledMods(await window.bebra.getInstalledMods({ profileId })); }
+    catch (error) { setInstalledMods([]); setNotice(String(error)); }
+    finally { setLoadingInstalledMods(false); }
+  }
+
+  async function searchMods() {
+    if (!profile) { setNotice("Сначала выбери сборку."); return; }
+    setSearchingMods(true);
+    try {
+      const results = await window.bebra.searchModrinth({ profileId: profile, query: modQuery });
+      setModResults(results);
+      if (!results.length) setNotice("Modrinth ничего не нашёл. Попробуй другое название.");
+    } catch (error) { setNotice(`Ошибка поиска Modrinth: ${String(error)}`); }
+    finally { setSearchingMods(false); }
+  }
+
+  async function installMod(projectId: string) {
+    if (!profile) return;
+    setInstallingMod(projectId);
+    try {
+      const result = await window.bebra.installModrinthMod({ profileId: profile, projectId });
+      setInstalledMods(result.installed);
+      setNotice(result.added > 1 ? `Мод установлен вместе с ${result.added - 1} обязательными зависимостями.` : "Мод успешно установлен.");
+    } catch (error) { setNotice(`Не удалось установить мод: ${String(error)}`); }
+    finally { setInstallingMod(""); }
+  }
+
+  async function uninstallMod(projectId: string) {
+    if (!profile || !window.confirm("Удалить этот мод, установленный через BebraLauncher?")) return;
+    try {
+      setInstalledMods(await window.bebra.removeModrinthMod({ profileId: profile, projectId }));
+      setNotice("Мод удалён из этой сборки.");
+    } catch (error) { setNotice(String(error)); }
+  }
+
   async function deleteProfile(id: string) {
     const target = profiles.find(item => item.id === id);
     if (!target) return;
@@ -246,7 +295,7 @@ export default function App() {
   async function openProfileMods(id: string) {
     try {
       await window.bebra.openProfileMods({ id });
-      setNotice("Открыта папка mods. Для загрузки модов в игру сначала потребуется установить Fabric или Forge в будущей версии лаунчера.");
+      setNotice("Открыта папка mods. Открыта папка mods выбранной сборки.");
     } catch (error) { setNotice(String(error)); }
   }
 
@@ -257,21 +306,51 @@ export default function App() {
       <div className="brand"><div className="brand-mark">B</div><div><strong>BEBRA<span>LAUNCHER</span></strong><small>PLAY YOUR WAY</small></div></div>
       <div className="nav-caption">МЕНЮ</div>
       <nav>{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${tab === item.id ? "active" : ""}`} onClick={() => setTab(item.id)}><Icon size={18}/><span>{item.label}</span></button>; })}</nav>
-      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 0.6.0 ALPHA 5 • OFFLINE</small></div>
+      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 0.7.0 • MODRINTH</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><div className="eyebrow">BEBRACRAFT PROJECT</div><h1>{title}</h1></div><div className="top-actions"><div className="account-chip"><div className="avatar">{nickname.slice(0,1).toUpperCase()}</div><div><b>{nickname}</b><small>Офлайн-профиль</small></div><ChevronDown size={15}/></div></div></header>
       {tab === "home" && <>
         <section className="hero"><div className="hero-glow"/><div className="hero-copy"><div className="pill"><Sparkles size={13}/> ТВОЙ МИР — ТВОИ ПРАВИЛА</div><h2>Время играть.<br/><span>Твой Minecraft.</span></h2><p>Выбери сборку — BebraLauncher запустит Minecraft в её собственном каталоге. Миры, настройки и будущие моды разных сборок не смешиваются.</p>
-          <div className="launch-controls"><label>ОФЛАЙН-НИК<input value={nickname} maxLength={16} onChange={e => setNickname(e.target.value)} placeholder="Например, Player123"/></label><label>ВЕРСИЯ MINECRAFT<select value={profiles.find(item => item.id === profile)?.version || version} onChange={e => { setVersion(e.target.value); if (profile) void changeProfileVersion(profile, e.target.value); }}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></label></div>
+          <div className="launch-controls"><label>ОФЛАЙН-НИК<input value={nickname} maxLength={16} onChange={e => setNickname(e.target.value)} placeholder="Например, Player123"/></label><label>ВЕРСИЯ MINECRAFT<select value={profiles.find(item => item.id === profile)?.version || version} disabled={profiles.find(item => item.id === profile)?.loader !== "vanilla"} onChange={e => { setVersion(e.target.value); if (profile) void changeProfileVersion(profile, e.target.value); }}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></label></div>
           <div className="hero-buttons">{gameRunning ? <button className="play-button stop-button" disabled={stoppingGame} onClick={() => void stopGame()}><StopCircle size={18}/> {stoppingGame ? "ЗАВЕРШЕНИЕ…" : "ОСТАНОВИТЬ ИГРУ"}</button> : <button className="play-button" disabled={launching} onClick={() => void launchGame()}><Play size={18} fill="currentColor"/> {launching ? "ЗАПУСК…" : "ИГРАТЬ"}</button>}<button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Обновление…" : "Обновить версии"}</button></div>
-        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="cube"><div className="cube-top"/><div className="cube-front"/><div className="cube-side"/></div><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>0.6.0 ALPHA 5</span></div></section>
+        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="cube"><div className="cube-top"/><div className="cube-front"/><div className="cube-side"/></div><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>0.7.0</span></div></section>
         <div className="launch-status"><b>{status}</b><span>{progress || "Уже имеющиеся игровые файлы будут переиспользованы; недостающие лаунчер докачает."}</span></div>
         <div className="minecraft-location"><div><b>Папка Minecraft</b><small>{minecraftDirectory?.path || "Определяем расположение…"}</small><em>{minecraftDirectory?.exists ? `Найдено папок версий: ${minecraftDirectory.installedVersions.length}` : "Папка пока не найдена — будет создана при запуске"}</em></div><button className="secondary-button" onClick={() => void chooseMinecraftDirectory()}><FolderOpen size={15}/> Выбрать папку</button></div>
         <div className="section-heading"><div><div className="eyebrow">БЫСТРЫЙ ДОСТУП</div><h3>Твоя игровая зона</h3></div><button className="text-button" onClick={() => setTab("instances")}>Все сборки <span>→</span></button></div>
         <section className="quick-grid"><button className="quick-card" onClick={() => setTab("instances")}><div className="quick-icon blue"><Layers3/></div><b>Мои сборки</b><small>Создавай игровые профили</small><span className="card-arrow">↗</span></button><button className="quick-card" onClick={() => setTab("versions")}><div className="quick-icon red"><Download/></div><b>Версии игры</b><small>Список официальных релизов</small><span className="card-arrow">↗</span></button><button className="quick-card" onClick={() => setTab("skins")}><div className="quick-icon purple"><Shirt/></div><b>Мои скины</b><small>Управление внешним видом</small><span className="card-arrow">↗</span></button></section>
       </>}
       {tab === "instances" && <section className="content-panel"><div className="panel-head"><div><div className="eyebrow">ИГРОВЫЕ ПРОФИЛИ</div><h2>Мои сборки</h2><p>Каждая новая сборка получает отдельный игровой каталог с собственными мирами, настройками и папками для модов, ресурспаков и шейдеров. Можно импортировать установленную версию из обычной .minecraft: Bebra Launcher скопирует игровые файлы в отдельную папку и не изменит оригинал. Можно запускать vanilla-сборки и сборки с установленными Fabric, Forge и NeoForge. Каждая сборка использует собственный игровой каталог.</p></div><div className="profile-actions"><button className="secondary-button" onClick={() => void chooseImportSource()}><FolderOpen size={15}/> Импорт из .minecraft</button><button className="primary-small" onClick={() => setShowCreate(v => !v)}><Plus size={16}/> Создать сборку</button></div></div><div className="create-profile" style={{ alignItems: "center", flexWrap: "wrap" }}><b style={{ width: "100%" }}>УСТАНОВКА ЗАГРУЗЧИКА</b><select aria-label="Сборка для установки загрузчика" value={profile} onChange={e => { const target = profiles.find(item => item.id === e.target.value); setProfile(e.target.value); if (target) setVersion(target.version); }} style={{ minWidth: 180 }}>{profiles.map(item => <option key={item.id} value={item.id}>{item.name} • {item.version}</option>)}</select><select aria-label="Тип загрузчика" value={installLoader} onChange={e => setInstallLoader(e.target.value as "fabric" | "forge" | "neoforge")}><option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option></select><input value={loaderVersion} onChange={e => setLoaderVersion(e.target.value)} placeholder={installLoader === "fabric" ? "Версия Fabric (пусто = последняя)" : installLoader === "forge" ? "Версия Forge, например 52.0.28" : "Версия NeoForge, например 21.1.238"} style={{ minWidth: 220, flex: 1 }}/><button className="primary-small" disabled={installingLoader || !profiles.find(item => item.id === profile) || profiles.find(item => item.id === profile)?.loader !== "vanilla" || profile === "legacy-vanilla-profile" || (installLoader !== "fabric" && !loaderVersion.trim())} onClick={() => void installSelectedLoader()}>{installingLoader ? "УСТАНОВКА…" : "Установить загрузчик"}</button><small style={{ width: "100%" }}>Minecraft {profiles.find(item => item.id === profile)?.version || "—"}. Установка выполняется только в отдельную папку выбранной сборки. Для Forge и NeoForge укажи точную версию загрузчика; для Fabric поле можно оставить пустым.</small></div>{importSource && <div className="create-profile import-profile"><div className="import-source-label"><b>Источник:</b><small>{importSource.path}</small></div><input value={importName} maxLength={32} onChange={e => setImportName(e.target.value)} placeholder="Название сборки"/><select value={importVersionId} onChange={e => setImportVersionId(e.target.value)}>{importSource.versions.map(item => <option key={item.id} value={item.id}>{item.gameVersion} • {item.loader}{item.loaderVersion ? ` ${item.loaderVersion}` : ""} ({item.id})</option>)}</select><button className="primary-small" disabled={importing || !importName.trim()} onClick={() => void importMinecraftProfile()}>{importing ? "ИМПОРТ…" : "Импортировать"}</button><button className="secondary-button" disabled={importing} onClick={() => setImportSource(null)}>Отмена</button></div>}{showCreate && <div className="create-profile"><input autoFocus value={newProfile} maxLength={32} onChange={e => setNewProfile(e.target.value)} onKeyDown={e => e.key === "Enter" && createProfile()} placeholder="Название новой сборки"/><button className="primary-small" onClick={createProfile}>Создать</button><button className="secondary-button" onClick={() => setShowCreate(false)}>Отмена</button></div>}{profiles.map((item, index) => <div className={`instance-card ${profile === item.id ? "selected-instance" : ""}`} key={item.id} onClick={() => { setProfile(item.id); setVersion(item.version); }}><div className="instance-icon">MC</div><div className="instance-info"><b>{item.name}</b><small>{item.id === "legacy-vanilla-profile" ? "Существующая папка Minecraft" : "Изолированная сборка"} • {item.loader}{item.loaderVersion ? ` ${item.loaderVersion}` : ""} • {item.version}</small><small className="instance-path">{item.directory}</small><div className="instance-tools"><select aria-label={`Версия Minecraft для ${item.name}`} disabled={item.loader !== "vanilla"} value={item.version} onClick={e => e.stopPropagation()} onChange={e => { e.stopPropagation(); void changeProfileVersion(item.id, e.target.value); }}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select><button className="secondary-button" onClick={e => { e.stopPropagation(); void openProfileFolder(item.id); }}><FolderOpen size={13}/> Папка</button><button className="secondary-button" onClick={e => { e.stopPropagation(); void openProfileMods(item.id); }}>mods</button></div></div>{profile === item.id && <span className="tag">ВЫБРАНА</span>}{item.id !== "legacy-vanilla-profile" && <button className="icon-button" title="Убрать сборку из списка (файлы сохранятся)" onClick={e => { e.stopPropagation(); void deleteProfile(item.id); }}>×</button>}</div>)}</section>}
+      {tab === "mods" && <section className="content-panel">
+        <div className="eyebrow">MODRINTH • КАТАЛОГ МОДОВ</div>
+        <h2>Моды для твоей сборки</h2>
+        <p>Поиск показывает моды, совместимые с выбранной версией Minecraft и установленным загрузчиком. Скачивание идёт в отдельную папку mods выбранной сборки.</p>
+        <div className="mod-toolbar">
+          <label>АКТИВНАЯ СБОРКА
+            <select value={profile} onChange={e => { const target = profiles.find(item => item.id === e.target.value); setProfile(e.target.value); if (target) setVersion(target.version); }}>
+              {profiles.map(item => <option key={item.id} value={item.id}>{item.name} • {item.version} • {item.loader}</option>)}
+            </select>
+          </label>
+          <div className="mod-profile-info">{profiles.find(item => item.id === profile)?.loader === "vanilla" || profiles.find(item => item.id === profile)?.loader === "unknown"
+            ? "Для каталога сначала установи Fabric, Forge или NeoForge в этой сборке."
+            : `Minecraft ${profiles.find(item => item.id === profile)?.version} • ${profiles.find(item => item.id === profile)?.loader}`}</div>
+        </div>
+        <form className="mod-search" onSubmit={e => { e.preventDefault(); void searchMods(); }}>
+          <input value={modQuery} onChange={e => setModQuery(e.target.value)} placeholder="Название мода, например Create или Sodium"/>
+          <button className="primary-small" type="submit" disabled={searchingMods || !["fabric","forge","neoforge"].includes(profiles.find(item => item.id === profile)?.loader || "")}><Search size={15}/>{searchingMods ? "ПОИСК…" : "НАЙТИ МОДЫ"}</button>
+        </form>
+        <div className="mod-section-heading"><b>Результаты поиска</b><span>{modResults.length} модов</span></div>
+        <div className="mod-results">
+          {modResults.map(item => <article className="mod-result" key={item.projectId}>
+            {item.iconUrl ? <img src={item.iconUrl} alt="" /> : <div className="mod-placeholder"><Package size={22}/></div>}
+            <div className="mod-result-copy"><b>{item.title}</b><small>Автор: {item.author} • Загрузок: {item.downloads.toLocaleString("ru-RU")}</small><p>{item.description}</p></div>
+            <button className="primary-small" disabled={Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void installMod(item.projectId)}>{installingMod === item.projectId ? "СКАЧИВАЕМ…" : installedMods.some(mod => mod.projectId === item.projectId) ? "УСТАНОВЛЕН" : "УСТАНОВИТЬ"}</button>
+          </article>)}
+          {!modResults.length && <div className="mod-empty">Введи название мода и нажми «Найти моды».</div>}
+        </div>
+        <div className="mod-section-heading"><b>Установленные через BebraLauncher</b><span>{installedMods.length} файлов модов</span></div>
+        {loadingInstalledMods ? <div className="mod-empty">Загружаем список…</div> : installedMods.length ? installedMods.map(item => <div className="installed-mod" key={item.projectId}><div><b>{item.title}</b><small>{item.fileName} • версия {item.versionNumber}</small></div><button className="secondary-button" onClick={() => void uninstallMod(item.projectId)}><Trash2 size={14}/> Удалить</button></div>) : <div className="mod-empty">Пока нет модов, установленных через каталог BebraLauncher. Ручные JAR-файлы не затрагиваются.</div>}
+      </section>}
       {tab === "versions" && <section className="content-panel"><div className="eyebrow">БИБЛИОТЕКА MINECRAFT</div><h2>Версии игры</h2><p>Список релизов загружается из официального манифеста Mojang. Выбор версии доступен на главной странице.</p><button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Загрузка…" : "Обновить список"}</button><div className="feature-list"><div><b>{versions.length} релизов</b><small>Получено из манифеста Mojang</small></div><div><b>{version}</b><small>Сейчас выбрана</small></div></div></section>}
       {tab === "skins" && <section className="content-panel"><div className="eyebrow">ПЕРСОНАЛИЗАЦИЯ</div><h2>Скины</h2><p>Скины пока не подключены. В офлайн-режиме внешний вид персонажа зависит от сервера и его настроек.</p></section>}
       {tab === "news" && <section className="content-panel"><div className="eyebrow">ОБНОВЛЕНИЯ</div><h2>Новости</h2><div className="news-card"><div className="news-date">08 ДЕКАБРЯ 2026 • DEVLOG 002</div><h3>BebraLauncher учится запускать Minecraft</h3><p>Добавлен первый этап установки и запуска чистого Minecraft Java Edition с локальным офлайн-ником.</p></div></section>}
@@ -283,7 +362,7 @@ export default function App() {
       <div className="setting-row"><div><b>Журнал событий</b><small>Логи запуска, ошибки и сообщения Minecraft. Последних сообщений в памяти: {recentLogs.length}</small></div><div className="log-actions"><button className="secondary-button" onClick={() => void openLogs()}><FileText size={15}/> Открыть лог</button><button className="secondary-button" onClick={() => void showLogFolder()}><FolderOpen size={15}/> Папка логов</button></div></div>
       <div className="log-preview">{recentLogs.length ? recentLogs.slice(-8).map((line, index) => <div key={`${index}-${line}`}>{line}</div>) : <span>Сообщения Minecraft появятся здесь после запуска игры.</span>}</div>
       </section>}
-      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 0.6.0 ALPHA 5</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
+      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 0.7.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
     </main>
   </div>;
 }
