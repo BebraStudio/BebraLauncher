@@ -28,7 +28,7 @@ export type InstalledMod = {
 };
 
 async function api<T>(url: string): Promise<T> {
-  const response = await fetch(url, { headers: { "User-Agent": USER_AGENT, "Accept": "application/json" } });
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { "User-Agent": USER_AGENT, "Accept": "application/json" } });
   if (!response.ok) {
     const body = await response.text().catch(() => "");
     throw new Error(`Modrinth вернул ошибку ${response.status}: ${body.slice(0, 240)}`);
@@ -99,7 +99,7 @@ async function projectTitle(projectId: string): Promise<string> {
 
 async function downloadAndVerify(file: ModrinthFile, destination: string) {
   if (!/^https:\/\//i.test(file.url)) throw new Error("Modrinth вернул небезопасный адрес файла.");
-  const response = await fetch(file.url, { headers: { "User-Agent": USER_AGENT } });
+  const response = await fetch(file.url, { signal: AbortSignal.timeout(120_000), headers: { "User-Agent": USER_AGENT } });
   if (!response.ok) throw new Error(`Не удалось скачать мод (${response.status}).`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (!bytes.length || bytes.length > 300 * 1024 * 1024) throw new Error("Размер файла мода недопустим (максимум 300 МБ).");
@@ -131,6 +131,7 @@ export async function installModrinthProject(
   const visited = new Set<string>();
   const resolveProject = async (id: string, preferredVersionId?: string | null, titleHint?: string): Promise<void> => {
     if (visited.has(id)) return;
+    if (visited.size >= 40) throw new Error("У мода слишком много обязательных зависимостей. Установка остановлена.");
     visited.add(id);
     if (existing.some(item => item.projectId === id)) return;
     let version: ModrinthVersion;
