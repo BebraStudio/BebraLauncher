@@ -1,129 +1,186 @@
-# BebraLauncher 0.6.0 ALPHA 5 — loader installer
+# Bebra Launcher 0.6.0 ALPHA 5 — установка загрузчиков
 
-Windows x64 Minecraft Java launcher built with Electron, React, TypeScript and Vite.
+**Bebra Launcher** — универсальный лаунчер Minecraft Java Edition для Windows, разработанный на Electron, React, TypeScript и Vite.
 
-This is an early alpha build. Isolated vanilla profiles are the first foundation for later Fabric/Forge support; this build is not a modded launcher yet. Test it with a new profile before relying on it for important worlds.
+Проект создан для удобного управления игровыми сборками, их импорта, настройки и запуска. Главный принцип лаунчера — независимость игровых профилей: каждая сборка хранит собственные файлы и настройки, не затрагивая исходную папку `.minecraft`.
 
-## Included in 0.6.0 ALPHA 5
-- Persistent game profiles stored in the launcher's user-data directory.
-- New profiles get separate game directories under `instances/<profile-id>`.
-- Each isolated profile has its own `mods`, `config`, `resourcepacks`, `shaderpacks`, `saves` and `screenshots` folders as a foundation for future mod-loader support.
-- Each profile stores its own vanilla Minecraft release version.
-- The existing default profile continues to use the previously selected `.minecraft` directory to preserve existing worlds and files.
-- Removing a profile removes it from the launcher list but deliberately preserves its files on disk.
-- Open an individual profile folder from the profile manager.
-- Vanilla Minecraft release selection from Mojang's version manifest, with request timeout and response validation.
-- User-selected Minecraft directory.
-- Import an installed version from a standard `.minecraft` folder into a new isolated profile.
-- Import copies the selected version metadata, shared `assets` and `libraries`, common instance folders (`mods`, `config`, `saves`, resourcepacks, shaderpacks, etc.) and selected settings files.
-- Import skips symbolic links and never moves, renames, edits or deletes files in the source `.minecraft`.
-- Basic loader identification for imported Fabric, Forge and NeoForge profiles.
-- Official Fabric installer CLI integration and official Forge/NeoForge client installer invocation for isolated Bebra Launcher instances.
-- Loader installation is restricted to a dedicated instance directory; the legacy `.minecraft` profile is explicitly blocked.
-- Loader version input for Forge and NeoForge; Fabric uses the latest stable installer and loader when its loader-version field is left empty.
-- The Vite development server is bound to `127.0.0.1:5173`, and Electron rewrites the development URL to `127.0.0.1` to avoid the Windows Happ `localhost` issue.
-- Local offline nickname (only for servers that permit offline-mode).
-- Configurable minimum and maximum RAM, persisted in the launcher settings.
-- Java detection and manual selection. Only `java.exe` / `javaw.exe` are accepted on Windows; the game is started through `javaw.exe`.
-- Launcher and Minecraft logs with bounded log-file size.
-- A stop-game command that terminates only the child process created by this launcher.
-- IPC calls restricted to the launcher's own main frame.
-- Electron context isolation, renderer sandbox, blocked popups and restricted navigation.
-- Settings written through a temporary file and renamed into place to reduce the chance of a partial settings file.
-- Error logging for unhandled promise rejections, critical main-process exceptions and renderer crashes.
+**Текущая версия:** `0.6.0 ALPHA 5`
 
-## Known limitations
-- ALPHA5 installs loaders but does not launch modded profiles yet; that is ALPHA6. Loader installers and their metadata formats vary by Minecraft version, so test with a disposable profile first. Forge and NeoForge versions must be entered exactly as published for the selected Minecraft version.
-- The offline nickname is not a Microsoft account. It does not authenticate with Microsoft or provide access to Realms. Use it only on servers that explicitly permit offline-mode.
-- This alpha can import an existing profile into an isolated directory and install Fabric, Forge or NeoForge into a new isolated instance. Modded launching is not implemented yet. A `mods` folder existing does not mean Fabric/Forge mods can already run.
-- Quilt installation, mod management, Modrinth/CurseForge downloads, skin uploads and Microsoft sign-in are not implemented yet. Imported Fabric/Forge/NeoForge files are preserved, but those profiles cannot launch in ALPHA4.
-- Minecraft file checksum verification is not independently implemented by this launcher. The launcher core manages downloads; do not treat this build as a security-audited installer.
-- A stop request terminates the launched Java child process. Save your world before using it; unsaved progress may be lost.
-- The dependency tree has not yet received a clean security audit. Review `npm audit` output before publishing.
-- Logs can contain nicknames and local paths. Review `launcher.log` before sharing it.
+> Внимание! Это предварительная альфа-версия. Перед использованием важных игровых миров рекомендуется провести тестирование на отдельном профиле.
 
-## Requirements
-- Windows 10/11 x64.
-- Node.js 22 LTS for development.
-- Java compatible with the selected Minecraft version.
+---
 
-## Development
+## Возможности ALPHA 5
+
+### Управление игровыми профилями
+- Создание и хранение отдельных игровых профилей.
+- Автоматическое создание изолированных каталогов `instances/<profile-id>`.
+- Отдельные папки `mods`, `config`, `resourcepacks`, `shaderpacks`, `saves` и `screenshots` для каждого профиля.
+- Индивидуальная версия Minecraft для каждого профиля.
+- Возможность открыть папку выбранной сборки.
+- Удаление профиля из списка без автоматического удаления его файлов с диска.
+- Сохранение профилей в пользовательском каталоге данных лаунчера.
+
+### Импорт сборок
+- Импорт установленных версий из обычной папки `.minecraft`.
+- Сканирование доступных игровых версий.
+- Выбор версии и имени создаваемого профиля.
+- Копирование метаданных выбранной версии.
+- Копирование общих игровых файлов `assets` и `libraries`.
+- Копирование пользовательских папок: `mods`, `config`, `saves`, `resourcepacks`, `shaderpacks` и других.
+- Копирование выбранных файлов настроек.
+- Базовое распознавание Fabric, Forge и NeoForge.
+- Пропуск символических ссылок.
+
+**Безопасность исходной сборки:** импорт выполняется копированием. Лаунчер не перемещает, не переименовывает, не редактирует и не удаляет файлы исходной `.minecraft`.
+
+### Установка загрузчиков модификаций
+- Установка Fabric через официальный CLI-установщик.
+- Установка Forge через официальный установщик клиента.
+- Установка NeoForge через официальный установщик клиента.
+- Выбор версии загрузчика для Forge и NeoForge.
+- Использование последней стабильной версии установщика и загрузчика Fabric, если поле версии оставлено пустым.
+- Установка загрузчиков исключительно в изолированные профили Bebra Launcher.
+- Защита стандартного профиля `.minecraft` от установки загрузчиков.
+
+### Настройки и запуск
+- Выбор каталога Minecraft.
+- Выбор и проверка Java.
+- Автоматическое обнаружение Java и возможность ручного выбора.
+- При запуске на Windows принимаются `java.exe` и `javaw.exe`; игра запускается через `javaw.exe`.
+- Настройка минимального и максимального объёма оперативной памяти.
+- Локальный офлайн-никнейм для серверов, разрешающих offline-mode.
+- Выбор релизной версии Minecraft из манифеста Mojang.
+- Ограничение времени сетевых запросов и проверка полученных ответов.
+- Журналирование работы лаунчера и Minecraft.
+- Ограничение размера файлов журналов.
+- Возможность остановить запущенный лаунчером игровой процесс.
+
+### Технические особенности
+- Electron с включённой изоляцией контекста.
+- Песочница renderer-процесса.
+- Ограниченная навигация и блокировка всплывающих окон.
+- IPC-вызовы ограничены главным окном лаунчера.
+- Настройки сохраняются через временный файл с последующим переименованием.
+- Обработка ошибок, необработанных Promise rejection и критических исключений.
+- Отслеживание аварийного завершения renderer-процесса.
+- Vite и Electron используют `127.0.0.1` для локального соединения, что также решает проблему с `localhost` в некоторых конфигурациях Windows и Happ VPN.
+
+---
+
+## Известные ограничения
+
+- ALPHA5 поддерживает установку Fabric, Forge и NeoForge, но пока не умеет запускать модифицированные профили. Эта возможность запланирована на ALPHA6.
+- Форматы установщиков и метаданных загрузчиков могут отличаться в зависимости от версии Minecraft. Рекомендуется проверять установку на отдельном тестовом профиле.
+- Версии Forge и NeoForge необходимо вводить точно в соответствии с выбранной версией Minecraft.
+- Офлайн-никнейм не является авторизацией Microsoft и не предоставляет доступ к Realms. Использовать его можно только на серверах, разрешающих offline-mode.
+- Установка Quilt пока не реализована.
+- Менеджер модификаций пока не реализован.
+- Каталоги Modrinth и CurseForge пока не реализованы.
+- Загрузка скинов и авторизация через Microsoft пока не реализованы.
+- Наличие папки `mods` не означает, что модификации уже можно запускать.
+- Проверка контрольных сумм загружаемых файлов Minecraft отдельно лаунчером не реализована. Загрузкой управляет используемая библиотека launcher core. Эта версия не проходила независимый аудит безопасности.
+- Команда остановки завершает дочерний Java-процесс, запущенный лаунчером. Несохранённый игровой прогресс может быть потерян.
+- Дерево зависимостей пока не прошло полный аудит безопасности. Перед публикацией рекомендуется проверить результаты `npm audit`.
+- Журналы могут содержать игровые никнеймы и локальные пути. Перед отправкой журналов другим людям проверь их содержимое.
+
+---
+
+## Системные требования
+
+- Windows 10 или Windows 11.
+- Архитектура x64.
+- Node.js 22 LTS для разработки.
+- Java, совместимая с выбранной версией Minecraft.
+
+---
+
+## Разработка
+
+Клонируйте репозиторий и перейдите в папку проекта:
 
 ```bash
 npm install
-npm run typecheck
-npm run dev
 ```
 
-## Build
+Проверка TypeScript:
 
 ```bash
 npm run typecheck
+```
+
+Запуск режима разработки:
+
+```bash
+npm run dev
+```
+
+---
+
+## Сборка
+
+Для проверки типов:
+
+```bash
+npm run typecheck
+```
+
+Для сборки приложения:
+
+```bash
 npm run build
 ```
 
-The Windows x64 NSIS installer is configured through `electron-builder`.
+Сборка Windows-установщика NSIS x64 настроена через `electron-builder`.
 
-## Release checklist
-- [ ] Run `npm install` and retain the generated `package-lock.json` for reproducible builds.
-- [ ] Create two profiles and verify their `saves`, `mods`, `config` and `versions` directories are separate.
-- [ ] Import a vanilla version from a test `.minecraft`; verify the source files and worlds remain unchanged.
-- [ ] Import a Fabric/Forge/NeoForge profile and verify its files are copied and the loader is identified; do not expect modded launch yet.
-- [ ] Launch each profile and verify the game installs/uses files only in that profile directory.
-- [ ] Verify removing a profile from the list does not delete its files.
-- [ ] `npm run typecheck` passes.
-- [ ] `npm run build` creates the installer.
-- [ ] Test fresh install and launch on Windows 10/11 x64.
-- [ ] Test Java auto-detection and manual selection.
-- [ ] Test RAM validation and persistence.
-- [ ] Test normal Minecraft exit and the stop button.
-- [ ] Test failed launch and recovery after failure.
-- [ ] Review dependency audit and downloaded-file integrity strategy.
-- [ ] Back up worlds before all testing.
+---
 
+## Контрольный список тестирования
 
-## 0.6.0 ALPHA 5 — установка загрузчиков
+Перед выпуском новой версии рекомендуется проверить:
 
-- Добавлена отдельная команда «Импорт из .minecraft» в разделе «Мои сборки».
-- Лаунчер сканирует установленные версии и позволяет выбрать нужную версию и имя новой сборки.
-- Выбранная версия импортируется в отдельный каталог Bebra Launcher.
-- Копируются общие игровые файлы `assets` и `libraries`, выбранные метаданные версии и пользовательские папки/настройки.
-- Символические ссылки пропускаются. Исходная `.minecraft` не изменяется.
-- Добавлено базовое распознавание Fabric, Forge и NeoForge в метаданных импортируемой версии.
-- Добавлена установка Fabric через официальный CLI установщика.
-- Добавлен запуск официальных установщиков Forge и NeoForge в режиме установки клиента.
-- Загрузчики устанавливаются только в изолированный каталог профиля Bebra Launcher; legacy-папка `.minecraft` защищена от установки.
-- Добавлены настройки Vite/Electron для loopback `127.0.0.1`.
-- Запуск модифицированных профилей пока отключён и остаётся задачей ALPHA6.
+- [ ] Установка зависимостей через `npm install`.
+- [ ] Создание нескольких независимых игровых профилей.
+- [ ] Раздельное хранение папок `saves`, `mods`, `config` и `versions`.
+- [ ] Импорт vanilla-сборки из тестовой `.minecraft`.
+- [ ] Сохранность исходных файлов и миров после импорта.
+- [ ] Импорт профилей Fabric, Forge и NeoForge.
+- [ ] Правильное определение установленных загрузчиков.
+- [ ] Установка загрузчиков в отдельные каталоги профилей.
+- [ ] Отсутствие изменений в исходной `.minecraft`.
+- [ ] Удаление профиля из списка без удаления его файлов.
+- [ ] Успешное выполнение `npm run typecheck`.
+- [ ] Успешное выполнение `npm run build`.
+- [ ] Проверка установщика на Windows 10 и Windows 11 x64.
+- [ ] Автоматическое обнаружение Java.
+- [ ] Ручной выбор Java.
+- [ ] Проверка настроек оперативной памяти.
+- [ ] Проверка обычного завершения Minecraft.
+- [ ] Проверка кнопки остановки игры.
+- [ ] Проверка ошибок запуска и восстановления после них.
+- [ ] Проверка зависимостей и стратегии проверки загружаемых файлов.
+- [ ] Создание резервных копий игровых миров перед тестированием.
 
-## План следующих этапов
+---
 
-- ALPHA 4: импорт из обычной папки `.minecraft` в отдельную копию профиля.
-- ALPHA 5: установка Fabric, Forge и NeoForge.
-- ALPHA 6: реальный запуск модифицированных профилей.
-- ALPHA 7: локальный менеджер модов.
-- ALPHA 8: поиск и установка модов из Modrinth и CurseForge с проверкой совместимости по версии Minecraft и загрузчику.
+## История версий
 
-## Development
+### 0.6.0 ALPHA 5 — установка загрузчиков
+- Добавлена отдельная команда импорта сборок из `.minecraft`.
+- Добавлено сканирование установленных игровых версий.
+- Добавлен импорт сборок в изолированные профили.
+- Добавлено копирование общих игровых файлов и пользовательских данных.
+- Добавлено базовое определение Fabric, Forge и NeoForge.
+- Реализована установка Fabric через официальный CLI.
+- Реализован запуск установщиков Forge и NeoForge в режиме установки клиента.
+- Добавлена защита исходной `.minecraft` от установки загрузчиков.
+- Добавлены исправления сетевого соединения Vite и Electron через `127.0.0.1`.
 
-```bash
-npm install
-npm run dev
-```
+### 0.6.0 ALPHA 4.2 — исправление импорта
+- Добавлена поддержка TLauncher-профилей с пробелами в названиях папок.
+- Улучшено определение NeoForge по аргументам `--fml.neoForgeVersion` и `--fml.mcVersion`.
+- Добавлено обнаружение пользовательских папок сборки внутри каталога конкретной версии.
+- Сохранён принцип изолированного копирования без изменения исходной `.minecraft`.
 
-Для проверки типов: `npm run typecheck`. Для сборки Windows установщика: `npm run build` на подходящей Windows-среде.
-
-
-### ALPHA 4.1 — исправление сканирования
-- Сканер проверяет все JSON-файлы внутри каждой папки `versions/<id>`, а не только файл с именем `<id>.json`.
-- Определяет Fabric, Forge и NeoForge по библиотекам, идентификатору и имени загрузчика.
-- Сохраняет распознавание пользовательских профилей с наследованием от базовой версии, даже если загрузчик определить нельзя.
-- При импорте использует найденный манифест и копирует родительскую vanilla-версию, если указано `inheritsFrom`.
-
-
-## ALPHA4.2 hotfix
-
-- Распознаёт TLauncher-профили с пробелами в имени каталога внутри `.minecraft/versions`.
-- Определяет NeoForge по аргументам `--fml.neoForgeVersion` и `--fml.mcVersion`.
-- Использует папки `mods`, `config`, `saves` и другие данные из каталога конкретной сборки, если они там находятся.
-- Импорт остаётся копированием в изолированный профиль; исходная `.minecraft` не изменяется.
+### 0.6.0 ALPHA 4.1 — улучшение сканирования
+- Сканирование всех JSON-файлов внутри каталогов игровых вер
