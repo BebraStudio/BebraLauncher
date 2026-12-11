@@ -123,6 +123,7 @@ export async function installModrinthProject(
 
   const tempDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "bebra-modrinth-"));
   const staged: DownloadItem[] = [];
+  const movedFiles: string[] = [];
   const visited = new Set<string>();
   const resolveProject = async (id: string, preferredVersionId?: string | null, titleHint?: string): Promise<void> => {
     if (visited.has(id)) return;
@@ -171,6 +172,7 @@ export async function installModrinthProject(
     for (const item of staged) {
       const destination = path.join(modsDirectory, item.file.filename);
       await fs.rename(item.tempPath, destination);
+      movedFiles.push(destination);
       installedNow.push({
         projectId: item.projectId,
         title: item.title,
@@ -187,8 +189,8 @@ export async function installModrinthProject(
     await fs.rename(manifestTemp, manifestPath);
     return { installed: next, added: installedNow.length };
   } catch (error) {
-    for (const item of staged) {
-      await fs.rm(path.join(modsDirectory, item.file.filename), { force: true }).catch(() => undefined);
+    for (const filePath of movedFiles) {
+      await fs.rm(filePath, { force: true }).catch(() => undefined);
     }
     throw error;
   } finally {
