@@ -457,7 +457,12 @@ async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> 
     const value = original
       .replaceAll("\${library_directory}", path.join(profile.directory, "libraries"))
       .replaceAll("\${classpath_separator}", path.delimiter)
-      .replaceAll("\${game_directory}", profile.directory);
+      .replaceAll("\${game_directory}", profile.directory)
+      // MCLC 3.18.1 uses the instance root as its native directory for MC 1.19+.
+      .replaceAll("\${natives_directory}", profile.directory)
+      .replaceAll("\${launcher_name}", "BebraLauncher")
+      .replaceAll("\${launcher_version}", app.getVersion())
+      .replaceAll("\${version_name}", versionId);
 
     if (["-cp", "-classpath", "--class-path"].includes(value)) {
       skipNext = true;
