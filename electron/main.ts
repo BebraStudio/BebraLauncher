@@ -401,6 +401,97 @@ async function resolveInstalledLoaderProfile(profile: GameProfile): Promise<stri
   return (exact || matches[0]).id;
 }
 
+
+function isJvmRuleAllowed(rules: unknown): boolean {
+  if (!Array.isArray(rules) || rules.length === 0) return true;
+  let allowed = false;
+  for (const rule of rules) {
+    if (!rule || typeof rule !== "object") continue;
+    const item = rule as { action?: string; os?: { name?: string; arch?: string; version?: string } };
+    const osRule = item.os;
+    if (osRule?.name) {
+      const currentOs = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "osx" : "linux";
+      if (osRule.name !== currentOs) continue;
+    }
+    if (osRule?.arch) {
+      const currentArch = process.arch === "x64" ? "x86_64" : process.arch === "ia32" ? "x86" : process.arch;
+      if (!new RegExp(osRule.arch).test(currentArch)) continue;
+    }
+    if (osRule?.version) {
+      const release = os.release();
+      try { if (!new RegExp(osRule.version).test(release)) continue; }
+      catch { continue; }
+    }
+    if (item.action === "allow") allowed = true;
+    else if (item.action === "disallow") allowed = false;
+  }
+  return allowed;
+}
+
+function flattenJvmArguments(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(flattenJvmArguments);
+  if (value && typeof value === "object") {
+    const item = value as { value?: unknown; values?: unknown; rules?: unknown };
+    if (!isJvmRuleAllowed(item.rules)) return [];
+    return flattenJvmArguments(item.value ?? item.values);
+  }
+  return [];
+}
+
+async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> {
+  const versionId = profile.loaderProfileId;
+  if (!versionId || !isSafeVersionFolderName(versionId)) {
+    throw new Error("Не найден идентификатор установленной NeoForge-сборки.");
+  }
+  const metadata = await readVersionMetadata(path.join(profile.directory, "versions", versionId), versionId);
+  if (!metadata || !Array.isArray(metadata.arguments?.jvm)) {
+    throw new Error("В метаданных NeoForge отсутствуют JVM-аргументы. Переустанови NeoForge в этой сборке.");
+  }
+
+  const raw = flattenJvmArguments(metadata.arguments.jvm);
+  const args: string[] = [];
+  let skipNext = false;
+  for (const original of raw) {
+    if (skipNext) { skipNext = false; continue; }
+    const value = original
+      .replaceAll("\${library_directory}", path.join(profile.directory, "libraries"))
+      .replaceAll("\${classpath_separator}", path.delimiter)
+      .replaceAll("\${game_directory}", profile.directory);
+
+    if (["-cp", "-classpath", "--class-path"].includes(value)) {
+      skipNext = true;
+      continue;
+    }
+    if (/^(?:--class-path|--class-path=)/.test(value)) continue;
+    if (/^-Djava\.library\.path=/.test(value)) continue;
+    if (/^-Xm[sx]/.test(value)) continue;
+    if (/\$\{[^}]+\}/.test(value)) continue;
+    if (value.trim()) args.push(value);
+  }
+
+  const modulePathIndex = args.findIndex(value => value === "--module-path" || value === "-p" || value.startsWith("--module-path="));
+  if (modulePathIndex < 0) {
+    throw new Error("В метаданных NeoForge не найден путь к Java-модулям. Нужны полные метаданные установленной версии.");
+  }
+  const modulePathValue = args[modulePathIndex].startsWith("--module-path=")
+    ? args[modulePathIndex].slice("--module-path=".length)
+    : args[modulePathIndex + 1];
+  if (!modulePathValue) throw new Error("Метаданные NeoForge содержат пустой путь к Java-модулям.");
+
+  const moduleFiles = modulePathValue.split(path.delimiter).filter(Boolean);
+  const missing = moduleFiles.filter(file => !path.isAbsolute(file) || !fsSyncExists(file));
+  if (missing.length) {
+    throw new Error(\`Не найдены библиотеки NeoForge для Java-модулей (\${missing.length}). Перезапусти установку NeoForge в этой сборке.\`);
+  }
+  return args;
+}
+
+function fsSyncExists(filePath: string): boolean {
+  try { return require("node:fs").statSync(filePath).isFile(); }
+  catch { return false; }
+}
+
 async function copyVersionMetadataFiles(source: string, destination: string) {
   const entries = await fs.readdir(source, { withFileTypes: true }).catch(() => []);
   await fs.mkdir(destination, { recursive: true });
@@ -954,10 +1045,10 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
       root,
       version: { number: version, type: "release", ...(profile.loader !== "vanilla" && profile.loaderProfileId ? { custom: profile.loaderProfileId } : {}) },
       memory: { max: `${runtime.maxRam}G`, min: `${runtime.minRam}G` },
-      // NeoForge 1.21.x needs access to MethodHandles.Lookup.IMPL_LOOKUP on Java 21.
-      // Pass this as a JVM argument (before -cp / main class), only for NeoForge.
+      // MCLC 3.18.1 builds a plain -cp command and ignores arguments.jvm from
+      // modern NeoForge metadata. Reuse NeoForge's own JVM module-path arguments.
       customArgs: profile.loader === "neoforge"
-        ? ["--add-opens=java.base/java.lang.invoke=ALL-UNNAMED"]
+        ? await getNeoForgeJvmArguments(profile)
         : [],
       javaPath: runtime.javaPath
     });
