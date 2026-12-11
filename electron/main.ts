@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
+import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, type ModrinthLoader } from "./modrinth";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
@@ -686,6 +687,9 @@ ipcMain.handle("profiles:update-version", async (event, input: { id: string; ver
   const profiles = await ensureProfiles();
   const index = profiles.findIndex(item => item.id === input?.id);
   if (index < 0) throw new Error("Сборка не найдена.");
+  if (profiles[index].loader !== "vanilla" && profiles[index].version !== version) {
+    throw new Error("Нельзя менять версию Minecraft у сборки с установленным загрузчиком. Создай отдельную сборку для другой версии, чтобы не повредить моды.");
+  }
   profiles[index] = { ...profiles[index], version };
   await writeProfiles(profiles);
   writeLog("INFO", `Для сборки «${profiles[index].name}» выбрана Minecraft ${version}.`);
@@ -722,6 +726,50 @@ ipcMain.handle("profiles:open-mods", async (event, input: { id: string }) => {
   const error = await shell.openPath(modsDirectory);
   if (error) throw new Error(`Не удалось открыть папку mods: ${error}`);
   return { ok: true };
+});
+
+function requireModrinthProfile(profile: GameProfile): ModrinthLoader {
+  if (profile.loader !== "fabric" && profile.loader !== "forge" && profile.loader !== "neoforge") {
+    throw new Error("Сначала выбери сборку с установленным Fabric, Forge или NeoForge.");
+  }
+  if (profile.id === "legacy-vanilla-profile" || path.resolve(profile.directory) !== path.resolve(path.join(INSTANCE_DIRECTORY(), profile.id))) {
+    throw new Error("Каталог модов доступен только для изолированных сборок BebraLauncher.");
+  }
+  return profile.loader;
+}
+
+ipcMain.handle("mods:modrinth-search", async (event, input: { profileId: string; query: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const query = String(input?.query ?? "").trim().slice(0, 100);
+  writeLog("INFO", `Поиск Modrinth: Minecraft ${profile.version}, ${loader}, запрос "${query}".`);
+  return searchModrinth(query, profile.version, loader);
+});
+
+ipcMain.handle("mods:modrinth-installed", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  return listInstalledMods(profile.directory);
+});
+
+ipcMain.handle("mods:modrinth-install", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const result = await installModrinthProject(profile.directory, String(input?.projectId ?? ""), profile.version, loader);
+  writeLog("INFO", `Установлен мод Modrinth в «${profile.name}»: добавлено файлов ${result.added}.`);
+  return result;
+});
+
+ipcMain.handle("mods:modrinth-remove", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  const installed = await removeInstalledMod(profile.directory, String(input?.projectId ?? ""));
+  writeLog("INFO", `Удалён мод Modrinth из «${profile.name}».`);
+  return installed;
 });
 
 type InstallableLoader = "fabric" | "forge" | "neoforge";
