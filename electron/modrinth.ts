@@ -71,7 +71,10 @@ async function readManifest(modsDirectory: string): Promise<InstalledMod[]> {
     if (!Array.isArray(raw)) return [];
     return raw.filter((item: any) => item && typeof item.projectId === "string" && typeof item.fileName === "string" &&
       path.basename(item.fileName) === item.fileName && typeof item.versionId === "string");
-  } catch { return []; }
+  } catch (error: any) {
+    if (error?.code === "ENOENT") return [];
+    throw new Error("Манифест установленных модов повреждён. Файлы в папке mods не изменены; проверь .bebra-mods.json вручную.");
+  }
 }
 
 export async function listInstalledMods(profileDirectory: string): Promise<InstalledMod[]> {
@@ -99,8 +102,9 @@ async function downloadAndVerify(file: ModrinthFile, destination: string) {
   const response = await fetch(file.url, { headers: { "User-Agent": USER_AGENT } });
   if (!response.ok) throw new Error(`Не удалось скачать мод (${response.status}).`);
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > 1024 * 1024 * 1024) throw new Error("Размер файла мода недопустим.");
+  if (!bytes.length || bytes.length > 300 * 1024 * 1024) throw new Error("Размер файла мода недопустим (максимум 300 МБ).");
   const expected = file.hashes?.sha512 || file.hashes?.sha1;
+  if (!expected) throw new Error("Modrinth не предоставил хэш файла. Для безопасности загрузка отменена.");
   if (expected) {
     const algorithm = file.hashes?.sha512 ? "sha512" : "sha1";
     const actual = createHash(algorithm).update(bytes).digest("hex");
