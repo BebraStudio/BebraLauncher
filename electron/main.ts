@@ -1,0 +1,964 @@
+import { app, BrowserWindow, ipcMain, dialog, shell, type IpcMainInvokeEvent } from "electron";
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import path from "node:path";
+import fs from "node:fs/promises";
+import os from "node:os";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { Client, Authenticator } from "minecraft-launcher-core";
+
+let mainWindow: BrowserWindow | null = null;
+let activeClient: InstanceType<typeof Client> | null = null;
+let activeProcess: ChildProcessWithoutNullStreams | null = null;
+let gameFinished = true;
+const execFileAsync = promisify(execFile);
+
+type LauncherSettings = {
+  minecraftDirectory?: string;
+  javaPath?: string;
+  minRam?: number;
+  maxRam?: number;
+};
+
+type GameProfile = {
+  id: string;
+  name: string;
+  version: string;
+  loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown";
+  loaderVersion?: string;
+  loaderProfileId?: string;
+  directory: string;
+  createdAt: string;
+};
+
+type RuntimeSettings = {
+  javaPath: string;
+  javaVersion: string;
+  minRam: number;
+  maxRam: number;
+  totalRam: number;
+};
+
+const LOG_DIRECTORY = () => path.join(app.getPath("userData"), "logs");
+const LOG_FILE = () => path.join(LOG_DIRECTORY(), "launcher.log");
+const MAX_LOG_SIZE = 2 * 1024 * 1024;
+let logQueue: Promise<void> = Promise.resolve();
+
+function writeLog(level: "INFO" | "WARN" | "ERROR", message: string) {
+  const line = `[${new Date().toISOString()}] [${level}] ${message.replace(/[\r\n]+/g, " ")}\n`;
+  logQueue = logQueue.then(async () => {
+    await fs.mkdir(LOG_DIRECTORY(), { recursive: true });
+    try {
+      const stat = await fs.stat(LOG_FILE());
+      if (stat.size >= MAX_LOG_SIZE) {
+        const previous = await fs.readFile(LOG_FILE(), "utf8").catch(() => "");
+        await fs.writeFile(LOG_FILE(), previous.slice(-Math.floor(MAX_LOG_SIZE / 2)), "utf8");
+      }
+    } catch { /* Файл будет создан appendFile. */ }
+    await fs.appendFile(LOG_FILE(), line, "utf8");
+  }).catch(error => { console.error("Не удалось записать лог:", error); });
+}
+
+function send(channel: string, payload: unknown) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
+
+function defaultMinecraftDirectory() {
+  return path.join(app.getPath("appData"), ".minecraft");
+}
+
+async function readSettings(): Promise<LauncherSettings> {
+  try {
+    const raw: unknown = JSON.parse(await fs.readFile(path.join(app.getPath("userData"), "settings.json"), "utf8"));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const value = raw as Record<string, unknown>;
+    return {
+      ...(typeof value.minecraftDirectory === "string" ? { minecraftDirectory: value.minecraftDirectory } : {}),
+      ...(typeof value.javaPath === "string" ? { javaPath: value.javaPath } : {}),
+      ...(Number.isInteger(value.minRam) ? { minRam: Number(value.minRam) } : {}),
+      ...(Number.isInteger(value.maxRam) ? { maxRam: Number(value.maxRam) } : {})
+    };
+  } catch {
+    return {};
+  }
+}
+
+async function writeSettings(settings: LauncherSettings) {
+  const file = path.join(app.getPath("userData"), "settings.json");
+  const temporary = `${file}.tmp`;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(temporary, JSON.stringify(settings, null, 2), { encoding: "utf8", mode: 0o600 });
+  await fs.rename(temporary, file);
+}
+
+function assertTrustedSender(event: IpcMainInvokeEvent) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error("Отклонён недоверенный IPC-вызов.");
+  }
+}
+
+function finishGame(code: number | null, reason: string) {
+  if (gameFinished) return;
+  gameFinished = true;
+  activeProcess = null;
+  activeClient = null;
+  const message = code === 0
+    ? "Minecraft завершил работу."
+    : `Minecraft завершил работу (${reason}, код ${code ?? "неизвестен"}).`;
+  writeLog(code === 0 ? "INFO" : "WARN", message);
+  send("minecraft:status", { status: "closed", message });
+}
+
+const totalRamGb = () => Math.max(1, Math.floor(os.totalmem() / (1024 ** 3)));
+
+function javawFromPath(candidate: string) {
+  if (process.platform !== "win32") return candidate;
+  const parsed = path.parse(candidate);
+  if (parsed.base.toLowerCase() === "java.exe") return path.join(parsed.dir, "javaw.exe");
+  return candidate;
+}
+
+async function inspectJava(candidate: string) {
+  if (!path.isAbsolute(candidate)) throw new Error("Путь к Java должен быть абсолютным.");
+  const candidateName = path.basename(candidate).toLowerCase();
+  const allowedNames = process.platform === "win32" ? ["java.exe", "javaw.exe"] : ["java"];
+  if (!allowedNames.includes(candidateName)) {
+    throw new Error("Можно выбирать только java.exe или javaw.exe из установленной Java.");
+  }
+  const normalized = javawFromPath(candidate);
+  const stat = await fs.stat(normalized).catch(() => null);
+  if (!stat?.isFile()) throw new Error("Не найден javaw.exe. Выбери java.exe или javaw.exe из папки bin установленной Java.");
+  // javaw.exe не показывает консольный вывод, поэтому версию читаем через соседний java.exe.
+  const parsed = path.parse(normalized);
+  const versionExecutable = process.platform === "win32" && parsed.base.toLowerCase() === "javaw.exe"
+    ? path.join(parsed.dir, "java.exe")
+    : normalized;
+  try {
+    const result = await execFileAsync(versionExecutable, ["-version"], { windowsHide: true, timeout: 8000 });
+    const output = `${result.stdout || ""}\n${result.stderr || ""}`;
+    const match = output.match(/version \"?([^\"\s]+)\"?/i);
+    return { path: normalized, version: match?.[1] || "Версия не определена" };
+  } catch (error: any) {
+    const output = `${error?.stdout || ""}\n${error?.stderr || ""}`;
+    const match = output.match(/version \"?([^\"\s]+)\"?/i);
+    if (match) return { path: normalized, version: match[1] };
+    throw new Error("Не удалось проверить Java. Убедись, что выбран корректный java.exe/javaw.exe.");
+  }
+}
+
+async function findJavaPath() {
+  const candidates: string[] = [];
+  if (process.env.JAVA_HOME) candidates.push(path.join(process.env.JAVA_HOME, "bin", process.platform === "win32" ? "javaw.exe" : "java"));
+  if (process.platform === "win32") {
+    for (const base of ["C:\\Program Files\\Java", "C:\\Program Files\\Eclipse Adoptium", "C:\\Program Files\\Microsoft\\jdk"]) {
+      const entries = await fs.readdir(base, { withFileTypes: true }).catch(() => []);
+      for (const entry of entries.filter(item => item.isDirectory())) candidates.push(path.join(base, entry.name, "bin", "javaw.exe"));
+    }
+    for (const segment of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) candidates.push(path.join(segment, "javaw.exe"));
+  } else {
+    for (const segment of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) candidates.push(path.join(segment, "java"));
+  }
+  for (const candidate of candidates) {
+    try { return await inspectJava(candidate); } catch { /* Проверяем следующий вариант. */ }
+  }
+  return null;
+}
+
+async function getRuntimeSettings(): Promise<RuntimeSettings> {
+  const saved = await readSettings();
+  let java = null as { path: string; version: string } | null;
+  if (saved.javaPath) {
+    try { java = await inspectJava(saved.javaPath); }
+    catch { writeLog("WARN", "Сохранённый путь Java недоступен; выполняется автоматический поиск."); }
+  }
+  if (!java) java = await findJavaPath();
+  const totalRam = totalRamGb();
+  const maxAllowed = Math.max(1, totalRam - 1);
+  const minRam = Math.min(maxAllowed, Math.max(1, Math.floor(saved.minRam ?? 1)));
+  const maxRam = Math.min(maxAllowed, Math.max(minRam, Math.floor(saved.maxRam ?? Math.min(4, maxAllowed))));
+  return { javaPath: java?.path || "", javaVersion: java?.version || "Java не найдена", minRam, maxRam, totalRam };
+}
+
+async function currentMinecraftDirectory() {
+  const settings = await readSettings();
+  return settings.minecraftDirectory || defaultMinecraftDirectory();
+}
+
+const PROFILE_FILE = () => path.join(app.getPath("userData"), "profiles.json");
+const INSTANCE_DIRECTORY = () => path.join(app.getPath("userData"), "instances");
+let pendingImportSource: string | null = null;
+
+async function readProfiles(): Promise<GameProfile[]> {
+  try {
+    const raw: unknown = JSON.parse(await fs.readFile(PROFILE_FILE(), "utf8"));
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item): item is GameProfile => Boolean(
+      item && typeof item === "object" &&
+      typeof item.id === "string" && (item.id === "legacy-vanilla-profile" || /^[a-f0-9-]{20,40}$/i.test(item.id)) &&
+      typeof item.name === "string" && typeof item.version === "string" &&
+      /^\d+\.\d+(\.\d+)?$/.test(item.version) &&
+      typeof item.loader === "string" && ["vanilla", "fabric", "forge", "neoforge", "unknown"].includes(item.loader) &&
+      (item.loaderProfileId === undefined || (typeof item.loaderProfileId === "string" && isSafeVersionFolderName(item.loaderProfileId))) && typeof item.directory === "string" &&
+      path.isAbsolute(item.directory) &&
+      (item.id === "legacy-vanilla-profile" || path.resolve(item.directory) === path.resolve(path.join(INSTANCE_DIRECTORY(), item.id))) &&
+      typeof item.createdAt === "string"
+    ));
+  } catch {
+    return [];
+  }
+}
+
+async function writeProfiles(profiles: GameProfile[]) {
+  const file = PROFILE_FILE();
+  const temporary = `${file}.tmp`;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(temporary, JSON.stringify(profiles, null, 2), { encoding: "utf8", mode: 0o600 });
+  await fs.rename(temporary, file);
+}
+
+async function ensureProfiles(): Promise<GameProfile[]> {
+  const profiles = await readProfiles();
+  if (profiles.length) return profiles;
+  // Мигрируем стартовый профиль на прежнюю .minecraft, не перемещая и не удаляя миры.
+  const legacy: GameProfile = {
+    id: "legacy-vanilla-profile",
+    name: "Чистый Minecraft",
+    version: "1.20.4",
+    loader: "vanilla",
+    directory: await currentMinecraftDirectory(),
+    createdAt: new Date().toISOString()
+  };
+  await writeProfiles([legacy]);
+  return [legacy];
+}
+
+async function getProfileById(profileId: string): Promise<GameProfile> {
+  if (typeof profileId !== "string" || !/^[a-f0-9-]{20,40}$/i.test(profileId) && profileId !== "legacy-vanilla-profile") {
+    throw new Error("Некорректный идентификатор сборки.");
+  }
+  const profiles = await ensureProfiles();
+  const profile = profiles.find(item => item.id === profileId);
+  if (!profile) throw new Error("Сборка не найдена. Обнови список сборок.");
+  return profile;
+}
+
+async function prepareProfileFolders(directory: string) {
+  for (const folder of ["mods", "config", "resourcepacks", "shaderpacks", "saves", "screenshots"]) {
+    await fs.mkdir(path.join(directory, folder), { recursive: true });
+  }
+}
+
+// Forge/NeoForge installers require a launcher profile file in the target game directory.
+// Keep it local to this isolated instance; never read or modify the user's original .minecraft.
+async function ensureLauncherProfilesFile(directory: string) {
+  await fs.mkdir(directory, { recursive: true });
+  const filePath = path.join(directory, "launcher_profiles.json");
+  try {
+    const raw = await fs.readFile(filePath, "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("launcher_profiles.json должен содержать JSON-объект.");
+    }
+    const profiles = (parsed as { profiles?: unknown }).profiles;
+    if (profiles !== undefined && (!profiles || typeof profiles !== "object" || Array.isArray(profiles))) {
+      throw new Error("В launcher_profiles.json поле profiles должно быть объектом.");
+    }
+  } catch (error: any) {
+    if (error?.code === "ENOENT") {
+      await fs.writeFile(filePath, JSON.stringify({ profiles: {} }, null, 2) + "\n", { flag: "wx" });
+      writeLog("INFO", `Создан локальный launcher_profiles.json для изолированной сборки: ${directory}`);
+      return;
+    }
+    throw new Error(`Не удалось проверить launcher_profiles.json в сборке: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function directoryInfo(directory: string) {
+  let exists = false;
+  let installedVersions: string[] = [];
+  try {
+    const stat = await fs.stat(directory);
+    exists = stat.isDirectory();
+    if (exists) {
+      const versionsPath = path.join(directory, "versions");
+      const entries = await fs.readdir(versionsPath, { withFileTypes: true }).catch(() => []);
+      installedVersions = entries
+        .filter(entry => entry.isDirectory())
+        .map(entry => entry.name)
+        .filter(name => /^[\w.-]+$/.test(name))
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    }
+  } catch {
+    exists = false;
+  }
+  return { path: directory, exists, installedVersions };
+}
+
+type ImportVersion = { id: string; gameVersion: string; loader: GameProfile["loader"]; loaderVersion?: string };
+
+function isSafeVersionFolderName(value: string): boolean {
+  return value.length > 0 && value.length <= 100 && value !== "." && value !== ".." &&
+    !/[\\/\0]/.test(value) && !/^[.]+$/.test(value);
+}
+
+async function readVersionMetadata(versionDirectory: string, folderName: string): Promise<any | null> {
+  const files = await fs.readdir(versionDirectory, { withFileTypes: true }).catch(() => []);
+  const jsonFiles = files.filter(file => file.isFile() && file.name.toLowerCase().endsWith(".json"));
+  jsonFiles.sort((a, b) => {
+    const aMatch = a.name.toLowerCase() === `${folderName}.json`.toLowerCase() ? 0 : 1;
+    const bMatch = b.name.toLowerCase() === `${folderName}.json`.toLowerCase() ? 0 : 1;
+    return aMatch - bMatch || a.name.localeCompare(b.name);
+  });
+  for (const file of jsonFiles) {
+    try {
+      const value = JSON.parse(await fs.readFile(path.join(versionDirectory, file.name), "utf8"));
+      if (value && typeof value === "object" && (value.id || value.inheritsFrom || value.minecraftArguments || value.arguments || value.mainClass)) return value;
+    } catch { /* Пропускаем повреждённый JSON. */ }
+  }
+  return null;
+}
+
+function flattenArgumentValues(value: any): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(flattenArgumentValues);
+  if (value && typeof value === "object") return flattenArgumentValues(value.values);
+  return [];
+}
+
+function getFlagValue(args: string[], flag: string): string | undefined {
+  const index = args.indexOf(flag);
+  return index >= 0 && typeof args[index + 1] === "string" ? args[index + 1] : undefined;
+}
+
+function detectVersionLoader(metadata: any, folderName: string): { loader: GameProfile["loader"]; loaderVersion?: string } {
+  const libraries = Array.isArray(metadata?.libraries) ? metadata.libraries : [];
+  const names = libraries.map((item: any) => String(item?.name || "").toLowerCase());
+  const args = flattenArgumentValues(metadata?.arguments?.game);
+  const hints = [folderName, String(metadata?.id || ""), String(metadata?.mainClass || ""), ...names, ...args].join(" ").toLowerCase();
+  const match = (prefix: string) => names.find((name: string) => name.startsWith(prefix));
+  const fabric = match("net.fabricmc:fabric-loader:");
+  const neo = match("net.neoforged:neoforge:");
+  const forge = match("net.minecraftforge:forge:");
+  const neoArg = getFlagValue(args, "--fml.neoForgeVersion");
+  const forgeArg = getFlagValue(args, "--fml.forgeVersion");
+  const fabricArg = getFlagValue(args, "--fabric.loaderVersion") || getFlagValue(args, "--fabricLoaderVersion");
+  if (fabric || fabricArg || /fabricmc\.loader|fabric-loader|[-_]fabric(?:[-_]|$)/i.test(hints)) {
+    const version = fabric?.split(":").at(-1) || fabricArg || hints.match(/fabric[-_ ]?(?:loader[-_ ]?)?([\d.]+)/i)?.[1];
+    return { loader: "fabric", ...(version ? { loaderVersion: version } : {}) };
+  }
+  if (neo || neoArg || /net\.neoforged|neoforge|bootstraplauncher/i.test(hints) && /neoForgeVersion/i.test(args.join(" "))) {
+    const version = neo?.split(":").at(-1) || neoArg || hints.match(/neoforge[-_ ]?([\d.]+)/i)?.[1];
+    return { loader: "neoforge", ...(version ? { loaderVersion: version } : {}) };
+  }
+  if (forge || forgeArg || /net\.minecraftforge|minecraftforge|[-_]forge(?:[-_]|$)/i.test(hints)) {
+    const version = forge?.split(":").at(-1) || forgeArg || hints.match(/forge[-_ ]?([\d.]+(?:-[\w.]+)?)/i)?.[1];
+    return { loader: "forge", ...(version ? { loaderVersion: version } : {}) };
+  }
+  if (metadata?.inheritsFrom && metadata?.mainClass) return { loader: "unknown" };
+  return { loader: "vanilla" };
+}
+
+async function scanImportVersions(source: string): Promise<ImportVersion[]> {
+  const versionsRoot = path.join(source, "versions");
+  const entries = await fs.readdir(versionsRoot, { withFileTypes: true }).catch(() => []);
+  const found: ImportVersion[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !isSafeVersionFolderName(entry.name)) continue;
+    const versionDirectory = path.join(versionsRoot, entry.name);
+    const metadata = await readVersionMetadata(versionDirectory, entry.name);
+    if (!metadata) continue;
+    const args = flattenArgumentValues(metadata?.arguments?.game);
+    const loaderInfo = detectVersionLoader(metadata, entry.name);
+    const versionSource = String(metadata?.inheritsFrom || metadata?.jar || metadata?.id || entry.name);
+    const gameVersion = getFlagValue(args, "--fml.mcVersion")
+      || versionSource.match(/\d+\.\d+(?:\.\d+)?/)?.[0]
+      || String(metadata?.id || entry.name).match(/\d+\.\d+(?:\.\d+)?/)?.[0];
+    if (!gameVersion) continue;
+    found.push({ id: entry.name, gameVersion, ...loaderInfo });
+  }
+  return found.sort((a, b) => b.gameVersion.localeCompare(a.gameVersion, undefined, { numeric: true }) || a.id.localeCompare(b.id));
+}
+
+async function resolveInstalledLoaderProfile(profile: GameProfile): Promise<string> {
+  if (profile.loader === "vanilla") return profile.version;
+  if (profile.loader === "unknown") throw new Error(`Не удалось определить загрузчик сборки «${profile.name}». Импортируй её заново или проверь метаданные версии.`);
+  if (profile.loaderProfileId && isSafeVersionFolderName(profile.loaderProfileId)) {
+    const metadataPath = path.join(profile.directory, "versions", profile.loaderProfileId);
+    const metadata = await readVersionMetadata(metadataPath, profile.loaderProfileId);
+    if (metadata) return profile.loaderProfileId;
+  }
+  const installed = await scanImportVersions(profile.directory);
+  const matches = installed.filter(item => item.loader === profile.loader && item.gameVersion === profile.version &&
+    (!profile.loaderVersion || !item.loaderVersion || item.loaderVersion === profile.loaderVersion));
+  if (!matches.length) {
+    throw new Error(`В папке сборки «${profile.name}» не найдены метаданные ${profile.loader} для Minecraft ${profile.version}. Переустанови загрузчик в этой сборке.`);
+  }
+  // Если установлено несколько подходящих профилей, выбираем наиболее точное совпадение по версии загрузчика.
+  const exact = profile.loaderVersion ? matches.find(item => item.loaderVersion === profile.loaderVersion) : undefined;
+  return (exact || matches[0]).id;
+}
+
+async function copyVersionMetadataFiles(source: string, destination: string) {
+  const entries = await fs.readdir(source, { withFileTypes: true }).catch(() => []);
+  await fs.mkdir(destination, { recursive: true });
+  for (const entry of entries) {
+    if (!entry.isFile() || !/\.(json|jar)$/i.test(entry.name)) continue;
+    const from = path.join(source, entry.name);
+    const stat = await fs.lstat(from).catch(() => null);
+    if (!stat?.isFile() || stat.isSymbolicLink()) continue;
+    await fs.copyFile(from, path.join(destination, entry.name));
+  }
+}
+
+async function copyDirectoryWithoutSymlinks(source: string, destination: string) {
+  const stat = await fs.lstat(source).catch(() => null);
+  if (!stat?.isDirectory() || stat.isSymbolicLink()) return;
+  await fs.mkdir(destination, { recursive: true });
+  const entries = await fs.readdir(source, { withFileTypes: true });
+  for (const entry of entries) {
+    const from = path.join(source, entry.name);
+    const to = path.join(destination, entry.name);
+    const childStat = await fs.lstat(from).catch(() => null);
+    if (!childStat || childStat.isSymbolicLink()) continue;
+    if (childStat.isDirectory()) await copyDirectoryWithoutSymlinks(from, to);
+    else if (childStat.isFile()) {
+      await fs.mkdir(path.dirname(to), { recursive: true });
+      await fs.copyFile(from, to);
+    }
+  }
+}
+
+async function copyImportFile(source: string, destination: string) {
+  const stat = await fs.lstat(source).catch(() => null);
+  if (stat?.isFile() && !stat.isSymbolicLink()) {
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    await fs.copyFile(source, destination);
+  }
+}
+
+function validateProfileName(name: string) {
+  if (!name || name.length > 32 || /[<>:"/\\|?*\x00-\x1f]/.test(name) || name === "." || name === "..") {
+    throw new Error("Название сборки должно содержать от 1 до 32 символов и не содержать запрещённых символов Windows.");
+  }
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1280, height: 800, minWidth: 980, minHeight: 650,
+    backgroundColor: "#080d18", title: "BebraLauncher",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true, nodeIntegration: false, sandbox: true
+    }
+  });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    writeLog("ERROR", `Процесс интерфейса завершился: ${details.reason}; код ${details.exitCode}.`);
+    send("minecraft:status", { status: "error", message: "Интерфейс лаунчера аварийно завершился. Перезапусти BebraLauncher." });
+  });
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    const devServer = process.env.VITE_DEV_SERVER_URL;
+    if (devServer) {
+      try {
+        if (new URL(url).origin === new URL(devServer).origin) return;
+      } catch { /* Некорректный адрес будет заблокирован. */ }
+    } else {
+      const appPage = pathToFileURL(path.join(__dirname, "../dist/index.html")).href;
+      if (url === appPage) return;
+    }
+    event.preventDefault();
+  });
+  if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL.replace("localhost", "127.0.0.1"));
+  else void mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
+  writeLog("INFO", "Окно BebraLauncher создано.");
+}
+
+ipcMain.handle("launcher:open-logs", async (event) => {
+  assertTrustedSender(event);
+  await logQueue;
+  await fs.mkdir(LOG_DIRECTORY(), { recursive: true });
+  await fs.appendFile(LOG_FILE(), "", "utf8");
+  const error = await shell.openPath(LOG_FILE());
+  if (error) throw new Error(`Не удалось открыть лог: ${error}`);
+  return { ok: true };
+});
+
+ipcMain.handle("launcher:show-log-folder", async (event) => {
+  assertTrustedSender(event);
+  await fs.mkdir(LOG_DIRECTORY(), { recursive: true });
+  const error = await shell.openPath(LOG_DIRECTORY());
+  if (error) throw new Error(`Не удалось открыть папку логов: ${error}`);
+  return { ok: true };
+});
+
+ipcMain.handle("minecraft:directory-info", async (event) => {
+  assertTrustedSender(event);
+  return directoryInfo(await currentMinecraftDirectory());
+});
+
+ipcMain.handle("minecraft:choose-directory", async (event) => {
+  assertTrustedSender(event);
+  const current = await currentMinecraftDirectory();
+  const result = await dialog.showOpenDialog({
+    title: "Выбери папку Minecraft",
+    defaultPath: current,
+    properties: ["openDirectory", "createDirectory"]
+  });
+  if (result.canceled || !result.filePaths[0]) return directoryInfo(current);
+  const selected = result.filePaths[0];
+  await writeSettings({ ...(await readSettings()), minecraftDirectory: selected });
+  const profiles = await ensureProfiles();
+  const legacyIndex = profiles.findIndex(item => item.id === "legacy-vanilla-profile");
+  if (legacyIndex >= 0) {
+    profiles[legacyIndex] = { ...profiles[legacyIndex], directory: selected };
+    await writeProfiles(profiles);
+  }
+  return directoryInfo(selected);
+});
+
+ipcMain.handle("launcher:get-runtime-settings", async (event) => {
+  assertTrustedSender(event);
+  return getRuntimeSettings();
+});
+
+ipcMain.handle("launcher:save-runtime-settings", async (event, input: { minRam: number; maxRam: number }) => {
+  assertTrustedSender(event);
+  const minRam = Number(input?.minRam);
+  const maxRam = Number(input?.maxRam);
+  const maxAllowed = Math.max(1, totalRamGb() - 1);
+  if (!Number.isInteger(minRam) || !Number.isInteger(maxRam) || minRam < 1 || maxRam < minRam || maxRam > maxAllowed) {
+    throw new Error(`Укажи целые значения RAM от 1 до ${maxAllowed} ГБ; максимум должен быть не меньше минимума.`);
+  }
+  const saved = await readSettings();
+  await writeSettings({ ...saved, minRam, maxRam });
+  writeLog("INFO", `Настройки памяти сохранены: min=${minRam}G, max=${maxRam}G.`);
+  return getRuntimeSettings();
+});
+
+ipcMain.handle("launcher:choose-java", async (event) => {
+  assertTrustedSender(event);
+  const result = await dialog.showOpenDialog({
+    title: "Выбери java.exe или javaw.exe",
+    properties: ["openFile"],
+    filters: [{ name: "Java", extensions: ["exe"] }]
+  });
+  if (result.canceled || !result.filePaths[0]) return getRuntimeSettings();
+  const java = await inspectJava(result.filePaths[0]);
+  const saved = await readSettings();
+  await writeSettings({ ...saved, javaPath: java.path });
+  writeLog("INFO", `Выбран Java runtime ${java.version}: ${java.path}`);
+  return getRuntimeSettings();
+});
+
+ipcMain.handle("launcher:detect-java", async (event) => {
+  assertTrustedSender(event);
+  const java = await findJavaPath();
+  if (!java) throw new Error("Java не найдена автоматически. Укажи путь к java.exe вручную.");
+  const saved = await readSettings();
+  await writeSettings({ ...saved, javaPath: java.path });
+  writeLog("INFO", `Java найдена автоматически: ${java.path} (${java.version}).`);
+  return getRuntimeSettings();
+});
+
+ipcMain.handle("profiles:choose-import-source", async (event) => {
+  assertTrustedSender(event);
+  const result = await dialog.showOpenDialog({
+    title: "Выбери обычную папку .minecraft",
+    defaultPath: await currentMinecraftDirectory(),
+    properties: ["openDirectory"]
+  });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+  const source = path.resolve(result.filePaths[0]);
+  const info = await fs.stat(source).catch(() => null);
+  if (!info?.isDirectory()) throw new Error("Выбранная папка не существует.");
+  const versions = await scanImportVersions(source);
+  if (!versions.length) throw new Error("В этой папке не найдены установленные версии Minecraft. Выбери корневую папку .minecraft, где находится каталог versions.");
+  pendingImportSource = source;
+  writeLog("INFO", `Выбрана папка для импорта .minecraft; найдено профилей версий: ${versions.length}.`);
+  return { canceled: false, path: source, versions };
+});
+
+ipcMain.handle("profiles:import-minecraft", async (event, input: { name: string; versionId: string }) => {
+  assertTrustedSender(event);
+  if (!pendingImportSource) throw new Error("Сначала выбери папку .minecraft для импорта.");
+  const source = pendingImportSource;
+  const name = String(input?.name ?? "").trim();
+  const versionId = String(input?.versionId ?? "");
+  validateProfileName(name);
+  const safeId = isSafeVersionFolderName(versionId);
+  if (!safeId) throw new Error("Некорректный идентификатор версии.");
+  const versions = await scanImportVersions(source);
+  const selected = versions.find(item => item.id === versionId);
+  if (!selected) throw new Error("Выбранная версия больше не найдена в исходной .minecraft. Повтори выбор папки.");
+  const profiles = await ensureProfiles();
+  if (profiles.some(item => item.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error("Сборка с таким названием уже существует.");
+
+  const id = randomUUID();
+  const directory = path.join(INSTANCE_DIRECTORY(), id);
+  await fs.mkdir(directory, { recursive: true });
+  try {
+    // Общие игровые файлы нужны Minecraft Launcher Core; копируем их, не затрагивая источник.
+    for (const folder of ["assets", "libraries"]) {
+      await copyDirectoryWithoutSymlinks(path.join(source, folder), path.join(directory, folder));
+    }
+    const versionIds = new Set<string>([selected.id]);
+    const selectedMetadata = await readVersionMetadata(path.join(source, "versions", selected.id), selected.id);
+    if (typeof selectedMetadata?.inheritsFrom === "string" && /^[\w.-]{1,100}$/.test(selectedMetadata.inheritsFrom)) {
+      versionIds.add(selectedMetadata.inheritsFrom);
+    }
+    for (const versionFolder of versionIds) {
+      const versionSource = path.join(source, "versions", versionFolder);
+      const versionDestination = path.join(directory, "versions", versionFolder);
+      if (versionFolder === selected.id) {
+        // A TLauncher profile directory may also contain a multi-GB .mrpack and
+        // its own mods/config/saves. Copy only the launch metadata and client JAR here.
+        await copyVersionMetadataFiles(versionSource, versionDestination);
+      } else {
+        await copyDirectoryWithoutSymlinks(versionSource, versionDestination);
+      }
+    }
+    // TLauncher can keep an entire modpack inside .minecraft/versions/<profile>,
+    // rather than in the .minecraft root. Prefer profile-local data when present.
+    const profileSource = path.join(source, "versions", selected.id);
+    for (const folder of ["mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "saves", "screenshots", "kubejs", "scripts", "schematics", "journeymap", "local"]) {
+      const localFolder = path.join(profileSource, folder);
+      const localStat = await fs.lstat(localFolder).catch(() => null);
+      const folderSource = localStat?.isDirectory() && !localStat.isSymbolicLink() ? localFolder : path.join(source, folder);
+      await copyDirectoryWithoutSymlinks(folderSource, path.join(directory, folder));
+    }
+    for (const file of ["options.txt", "optionsof.txt", "servers.dat", "servers.dat_old", "usercache.json"]) {
+      const localFile = path.join(profileSource, file);
+      const localStat = await fs.lstat(localFile).catch(() => null);
+      const fileSource = localStat?.isFile() && !localStat.isSymbolicLink() ? localFile : path.join(source, file);
+      await copyImportFile(fileSource, path.join(directory, file));
+    }
+    await prepareProfileFolders(directory);
+    const created: GameProfile = {
+      id, name, version: selected.gameVersion, loader: selected.loader,
+      ...(selected.loaderVersion ? { loaderVersion: selected.loaderVersion } : {}),
+      ...(selected.loader !== "vanilla" ? { loaderProfileId: selected.id } : {}),
+      directory, createdAt: new Date().toISOString()
+    };
+    await writeProfiles([...profiles, created]);
+    pendingImportSource = null;
+    writeLog("INFO", `Импортирована сборка «${name}»: Minecraft ${selected.gameVersion}, ${selected.loader}; исходная .minecraft не изменялась.`);
+    return created;
+  } catch (error) {
+    await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+});
+
+ipcMain.handle("profiles:list", async (event) => {
+  assertTrustedSender(event);
+  const profiles = await ensureProfiles();
+  return profiles.map(({ id, name, version, loader, loaderVersion, loaderProfileId, directory, createdAt }) => ({ id, name, version, loader, ...(loaderVersion ? { loaderVersion } : {}), ...(loaderProfileId ? { loaderProfileId } : {}), directory, createdAt }));
+});
+
+ipcMain.handle("profiles:create", async (event, input: { name: string; version: string }) => {
+  assertTrustedSender(event);
+  const name = String(input?.name ?? "").trim();
+  const version = String(input?.version ?? "").trim();
+  if (!name || name.length > 32 || /[<>:"/\\|?*\x00-\x1f]/.test(name) || name === "." || name === "..") {
+    throw new Error("Название сборки должно содержать от 1 до 32 символов и не содержать запрещённых символов Windows.");
+  }
+  if (!/^\d+\.\d+(\.\d+)?$/.test(version)) throw new Error("Некорректная версия Minecraft.");
+  const profiles = await ensureProfiles();
+  if (profiles.some(item => item.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
+    throw new Error("Сборка с таким названием уже существует.");
+  }
+  const id = randomUUID();
+  const directory = path.join(INSTANCE_DIRECTORY(), id);
+  await prepareProfileFolders(directory);
+  const created: GameProfile = { id, name, version, loader: "vanilla", directory, createdAt: new Date().toISOString() };
+  const next = [...profiles, created];
+  await writeProfiles(next);
+  writeLog("INFO", `Создана изолированная сборка «${name}» (${version}): ${directory}`);
+  return created;
+});
+
+ipcMain.handle("profiles:update-version", async (event, input: { id: string; version: string }) => {
+  assertTrustedSender(event);
+  const version = String(input?.version ?? "").trim();
+  if (!/^\d+\.\d+(\.\d+)?$/.test(version)) throw new Error("Некорректная версия Minecraft.");
+  const profiles = await ensureProfiles();
+  const index = profiles.findIndex(item => item.id === input?.id);
+  if (index < 0) throw new Error("Сборка не найдена.");
+  profiles[index] = { ...profiles[index], version };
+  await writeProfiles(profiles);
+  writeLog("INFO", `Для сборки «${profiles[index].name}» выбрана Minecraft ${version}.`);
+  return profiles[index];
+});
+
+ipcMain.handle("profiles:delete", async (event, input: { id: string }) => {
+  assertTrustedSender(event);
+  const profiles = await ensureProfiles();
+  if (profiles.length <= 1) throw new Error("Нужно оставить хотя бы одну сборку.");
+  const target = profiles.find(item => item.id === input?.id);
+  if (!target) throw new Error("Сборка не найдена.");
+  if (target.id === "legacy-vanilla-profile") throw new Error("Стартовую сборку нельзя удалить.");
+  await writeProfiles(profiles.filter(item => item.id !== target.id));
+  // Каталог намеренно сохраняется: в нём могут находиться миры и пользовательские файлы.
+  writeLog("WARN", `Сборка «${target.name}» удалена из списка; файлы сохранены: ${target.directory}`);
+  return { ok: true, filesPreserved: true };
+});
+
+ipcMain.handle("profiles:open-folder", async (event, input: { id: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(input?.id);
+  await prepareProfileFolders(profile.directory);
+  const error = await shell.openPath(profile.directory);
+  if (error) throw new Error(`Не удалось открыть папку сборки: ${error}`);
+  return { ok: true };
+});
+
+ipcMain.handle("profiles:open-mods", async (event, input: { id: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(input?.id);
+  const modsDirectory = path.join(profile.directory, "mods");
+  await fs.mkdir(modsDirectory, { recursive: true });
+  const error = await shell.openPath(modsDirectory);
+  if (error) throw new Error(`Не удалось открыть папку mods: ${error}`);
+  return { ok: true };
+});
+
+type InstallableLoader = "fabric" | "forge" | "neoforge";
+
+async function downloadInstaller(url: string, destination: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/0.6.0-alpha.5" } });
+  if (!response.ok) throw new Error(`Не удалось скачать установщик (${response.status}): ${url}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length < 10_000 || bytes.length > 150 * 1024 * 1024) throw new Error("Скачанный файл имеет неожиданный размер. Установка отменена.");
+  await fs.writeFile(destination, bytes, { flag: "wx" });
+}
+
+async function runLoaderInstaller(javaPath: string, installerPath: string, args: string[], cwd: string) {
+  const parsed = path.parse(javaPath);
+  const javaExecutable = process.platform === "win32" && parsed.base.toLowerCase() === "javaw.exe"
+    ? path.join(parsed.dir, "java.exe")
+    : javaPath;
+  const javaStat = await fs.stat(javaExecutable).catch(() => null);
+  if (!javaStat?.isFile()) throw new Error("Не найден java.exe для запуска установщика загрузчика. Выбери Java в настройках.");
+  try {
+    const result = await execFileAsync(javaExecutable, ["-Djava.awt.headless=true", "-jar", installerPath, ...args], {
+      cwd, windowsHide: true, timeout: 20 * 60 * 1000, maxBuffer: 20 * 1024 * 1024
+    });
+    const output = `${result.stdout || ""}\n${result.stderr || ""}`.trim();
+    if (output) writeLog("INFO", `Вывод установщика загрузчика: ${output.slice(-6000)}`);
+  } catch (error: any) {
+    const output = `${error?.stdout || ""}\n${error?.stderr || ""}`.trim();
+    if (output) writeLog("ERROR", `Ошибка установщика загрузчика: ${output.slice(-8000)}`);
+    throw new Error(output.slice(-1800) || error?.message || "Установщик загрузчика завершился с ошибкой.");
+  }
+}
+
+ipcMain.handle("profiles:install-loader", async (event, input: { profileId: string; loader: InstallableLoader; loaderVersion?: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = input?.loader;
+  if (!["fabric", "forge", "neoforge"].includes(loader)) throw new Error("Неизвестный загрузчик.");
+  if (profile.id === "legacy-vanilla-profile" || path.resolve(profile.directory) !== path.resolve(path.join(INSTANCE_DIRECTORY(), profile.id))) {
+    throw new Error("Для безопасности загрузчик можно устанавливать только в отдельную сборку Bebra Launcher. Исходная .minecraft не изменяется.");
+  }
+  if (profile.loader !== "vanilla") throw new Error(`В этой сборке уже указан загрузчик ${profile.loader}. Создай отдельную сборку для новой установки.`);
+  const loaderVersion = String(input?.loaderVersion ?? "").trim();
+  if (loaderVersion.length > 80 || /[\\/\0]/.test(loaderVersion)) throw new Error("Некорректная версия загрузчика.");
+  if (loader !== "fabric" && !loaderVersion) throw new Error("Укажи версию загрузчика. Для Forge и NeoForge она обязательна.");
+
+  const runtime = await getRuntimeSettings();
+  if (!runtime.javaPath) throw new Error("Java не найдена. Сначала установи Java и выбери её в настройках Bebra Launcher.");
+  await prepareProfileFolders(profile.directory);
+  const tempInstaller = path.join(app.getPath("temp"), `bebra-${loader}-installer-${randomUUID()}.jar`);
+  let downloadUrl = "";
+  try {
+    if (loader === "fabric") {
+      const installerResponse = await fetch("https://meta.fabricmc.net/v2/versions/installer", { signal: AbortSignal.timeout(30_000) });
+      if (!installerResponse.ok) throw new Error(`Не удалось получить список установщиков Fabric (${installerResponse.status}).`);
+      const installers = await installerResponse.json() as Array<{ version?: string; stable?: boolean }>;
+      const installerVersion = installers.find(item => item.stable && item.version)?.version || installers.find(item => item.version)?.version;
+      if (!installerVersion) throw new Error("Fabric не вернул доступную версию установщика.");
+      downloadUrl = `https://maven.fabricmc.net/net/fabricmc/fabric-installer/${installerVersion}/fabric-installer-${installerVersion}.jar`;
+    } else if (loader === "forge") {
+      if (!/^\d+(?:\.\d+){1,3}(?:[-\w.]+)?$/.test(loaderVersion)) throw new Error("Для Forge укажи номер версии, например 52.0.28.");
+      downloadUrl = `https://maven.minecraftforge.net/net/minecraftforge/forge/${profile.version}-${loaderVersion}/forge-${profile.version}-${loaderVersion}-installer.jar`;
+    } else {
+      if (!/^\d+(?:\.\d+){1,4}(?:[-\w.]+)?$/.test(loaderVersion)) throw new Error("Для NeoForge укажи номер версии, например 21.1.238.");
+      downloadUrl = `https://maven.neoforged.net/releases/net/neoforged/neoforge/${loaderVersion}/neoforge-${loaderVersion}-installer.jar`;
+    }
+    writeLog("INFO", `Установка ${loader} ${loaderVersion || "latest"} для Minecraft ${profile.version} в ${profile.directory}`);
+    await downloadInstaller(downloadUrl, tempInstaller);
+    if (loader === "fabric") {
+      const args = ["client", "-dir", profile.directory, "-mcversion", profile.version, "-noprofile"];
+      if (loaderVersion) args.push("-loader", loaderVersion);
+      await runLoaderInstaller(runtime.javaPath, tempInstaller, args, profile.directory);
+    } else {
+      // Forge and NeoForge refuse to install into an instance without this launcher metadata file.
+      await ensureLauncherProfilesFile(profile.directory);
+      await runLoaderInstaller(runtime.javaPath, tempInstaller, ["--installClient", profile.directory], profile.directory);
+    }
+    const installed = await scanImportVersions(profile.directory);
+    const match = installed.find(item => item.loader === loader && item.gameVersion === profile.version);
+    if (!match) throw new Error("Установщик завершился, но Bebra Launcher не нашёл метаданные установленного загрузчика. Проверь папку сборки и лог лаунчера.");
+    const profiles = await ensureProfiles();
+    const index = profiles.findIndex(item => item.id === profile.id);
+    if (index < 0) throw new Error("Сборка исчезла из списка во время установки.");
+    const updated: GameProfile = { ...profiles[index], loader, loaderProfileId: match.id, ...(match.loaderVersion || loaderVersion ? { loaderVersion: match.loaderVersion || loaderVersion } : {}) };
+    profiles[index] = updated;
+    await writeProfiles(profiles);
+    writeLog("INFO", `Загрузчик ${loader} ${updated.loaderVersion || ""} успешно установлен для «${profile.name}».`);
+    return updated;
+  } catch (error) {
+    writeLog("ERROR", `Не удалось установить ${loader} для «${profile.name}»: ${String(error)}`);
+    throw error;
+  } finally {
+    await fs.rm(tempInstaller, { force: true }).catch(() => undefined);
+  }
+});
+
+ipcMain.handle("minecraft:versions", async (event) => {
+  assertTrustedSender(event);
+  const response = await fetch("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", {
+    signal: AbortSignal.timeout(15000),
+    headers: { Accept: "application/json" }
+  });
+  if (!response.ok) throw new Error(`Не удалось получить список версий (${response.status})`);
+  const manifest: unknown = await response.json();
+  if (!manifest || typeof manifest !== "object" || !Array.isArray((manifest as { versions?: unknown }).versions)) {
+    throw new Error("Сервер Mojang вернул некорректный список версий.");
+  }
+  return (manifest as { versions: Array<{ id?: unknown; type?: unknown }> }).versions
+    .filter(v => v.type === "release" && typeof v.id === "string" && /^\d+\.\d+(\.\d+)?$/.test(v.id))
+    .slice(0, 100)
+    .map(v => v.id as string);
+});
+
+ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; profileId: string }) => {
+  assertTrustedSender(event);
+  const nickname = String(input?.nickname ?? "").trim();
+  const profileId = String(input?.profileId ?? "");
+  const profile = await getProfileById(profileId);
+  const version = profile.version;
+  if (profile.loader === "unknown") throw new Error(`Неизвестный загрузчик в сборке «${profile.name}». Запуск этого профиля пока невозможен.`);
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(nickname)) throw new Error("Ник должен содержать 3–16 символов: латинские буквы, цифры или _.");
+  if (!/^\d+\.\d+(\.\d+)?$/.test(version)) throw new Error("Некорректная версия Minecraft.");
+  if (activeClient) throw new Error("Minecraft уже запускается или работает.");
+
+  const runtime = await getRuntimeSettings();
+  if (!runtime.javaPath) throw new Error("Java не найдена. Открой настройки и выбери java.exe/javaw.exe.");
+  const client = new Client();
+  activeClient = client;
+  writeLog("INFO", `Запрошен запуск Minecraft ${version} для ника ${nickname}; Java ${runtime.javaVersion}; RAM ${runtime.minRam}-${runtime.maxRam} ГБ.`);
+  let root: string;
+  try {
+    root = profile.directory;
+    await fs.mkdir(root, { recursive: true });
+    await prepareProfileFolders(root);
+    if (profile.loader !== "vanilla") {
+      const loaderProfileId = await resolveInstalledLoaderProfile(profile);
+      if (profile.loaderProfileId !== loaderProfileId) {
+        const storedProfiles = await ensureProfiles();
+        const storedIndex = storedProfiles.findIndex(item => item.id === profile.id);
+        if (storedIndex >= 0) {
+          storedProfiles[storedIndex] = { ...storedProfiles[storedIndex], loaderProfileId };
+          await writeProfiles(storedProfiles);
+        }
+        profile.loaderProfileId = loaderProfileId;
+      }
+    }
+  } catch (error) {
+    activeClient = null;
+    activeProcess = null;
+    gameFinished = true;
+    const message = error instanceof Error ? error.message : String(error);
+    writeLog("ERROR", `Не удалось подготовить папку Minecraft: ${message}`);
+    throw new Error(message);
+  }
+  send("minecraft:status", { status: "starting", message: `Подготовка Minecraft ${version} • ${profile.name}…` });
+
+  client.on("progress", (progress: { type?: string; task?: number; total?: number }) => {
+    send("minecraft:progress", { type: progress.type ?? "Загрузка", task: progress.task ?? 0, total: progress.total ?? 0 });
+  });
+  client.on("debug", (message: string) => {
+    const line = String(message).slice(-1000);
+    writeLog("INFO", `[Minecraft debug] ${line}`);
+    send("minecraft:log", line);
+  });
+  client.on("data", (message: string) => {
+    const line = String(message).slice(-1000);
+    writeLog("INFO", `[Minecraft] ${line}`);
+    send("minecraft:log", line);
+  });
+  client.on("error", (error: Error) => {
+    const message = error.message || String(error);
+    writeLog("ERROR", `Ошибка Minecraft Launcher Core: ${message}`);
+    if (!activeProcess) {
+      activeClient = null;
+      gameFinished = true;
+      send("minecraft:status", { status: "error", message });
+    }
+  });
+
+  try {
+    const child = await client.launch({
+      authorization: Authenticator.getAuth(nickname),
+      root,
+      version: { number: version, type: "release", ...(profile.loader !== "vanilla" && profile.loaderProfileId ? { custom: profile.loaderProfileId } : {}) },
+      memory: { max: `${runtime.maxRam}G`, min: `${runtime.minRam}G` },
+      javaPath: runtime.javaPath
+    });
+    if (!child) throw new Error("Minecraft Launcher Core не вернул процесс игры.");
+    activeProcess = child;
+    gameFinished = false;
+    child.once("error", error => {
+      writeLog("ERROR", `Ошибка процесса Minecraft: ${error.message}`);
+      if (!gameFinished) {
+        gameFinished = true;
+        activeProcess = null;
+        activeClient = null;
+        send("minecraft:status", { status: "error", message: `Ошибка процесса Minecraft: ${error.message}` });
+      }
+    });
+    child.once("close", (code, signal) => finishGame(code, signal ? `сигнал ${signal}` : "выход"));
+    writeLog("INFO", `Процесс Minecraft ${version} создан для сборки «${profile.name}» (PID ${child.pid ?? "неизвестен"}); каталог: ${root}`);
+    send("minecraft:status", { status: "running", message: `Minecraft ${version} • ${profile.name} запущен. Приятной игры!` });
+  } catch (error) {
+    activeClient = null;
+    activeProcess = null;
+    gameFinished = true;
+    const message = error instanceof Error ? error.message : String(error);
+    writeLog("ERROR", `Не удалось запустить Minecraft: ${message}`);
+    send("minecraft:status", { status: "error", message });
+    throw new Error(message);
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("minecraft:stop", async (event) => {
+  assertTrustedSender(event);
+  const child = activeProcess;
+  if (!child || child.killed || child.exitCode !== null) {
+    throw new Error("Сейчас нет работающего процесса Minecraft.");
+  }
+  writeLog("WARN", `Запрошено завершение Minecraft (PID ${child.pid ?? "неизвестен"}).`);
+  send("minecraft:status", { status: "stopping", message: "Завершаем Minecraft…" });
+  const sent = child.kill();
+  if (!sent) throw new Error("Не удалось отправить команду завершения Minecraft.");
+  return { ok: true };
+});
+
+app.whenReady().then(() => {
+  writeLog("INFO", `BebraLauncher ${app.getVersion()} запущен.`);
+  createWindow();
+  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+process.on("unhandledRejection", reason => {
+  const message = reason instanceof Error ? reason.stack || reason.message : String(reason);
+  writeLog("ERROR", `Необработанная ошибка Promise: ${message}`);
+});
+process.once("uncaughtException", error => {
+  writeLog("ERROR", `Критическая ошибка процесса лаунчера: ${error.stack || error.message}`);
+  app.quit();
+});
+app.on("window-all-closed", () => { writeLog("INFO", "Все окна закрыты."); if (process.platform !== "darwin") app.quit(); });

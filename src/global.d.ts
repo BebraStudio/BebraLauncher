@@ -1,0 +1,33 @@
+export {};
+
+declare global {
+  interface Window {
+    bebra: {
+      appName: string;
+      version: string;
+      getProfiles: () => Promise<Array<{ id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string }>>;
+      chooseImportSource: () => Promise<{ canceled: boolean; path?: string; versions?: Array<{ id: string; gameVersion: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string }> }> ;
+      importMinecraftProfile: (input: { name: string; versionId: string }) => Promise<{ id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string }>;
+      installLoader: (input: { profileId: string; loader: "fabric" | "forge" | "neoforge"; loaderVersion?: string }) => Promise<{ id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string }>;
+      createProfile: (input: { name: string; version: string }) => Promise<{ id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string }>;
+      updateProfileVersion: (input: { id: string; version: string }) => Promise<{ id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string }>;
+      deleteProfile: (input: { id: string }) => Promise<{ ok: boolean; filesPreserved: boolean }>;
+      openProfileFolder: (input: { id: string }) => Promise<{ ok: boolean }>;
+      openProfileMods: (input: { id: string }) => Promise<{ ok: boolean }>;
+      getRuntimeSettings: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
+      saveRuntimeSettings: (input: { minRam: number; maxRam: number }) => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
+      chooseJava: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
+      detectJava: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
+      getVersions: () => Promise<string[]>;
+      getMinecraftDirectory: () => Promise<{ path: string; exists: boolean; installedVersions: string[] }>;
+      chooseMinecraftDirectory: () => Promise<{ path: string; exists: boolean; installedVersions: string[] }>;
+      launchMinecraft: (input: { nickname: string; profileId: string }) => Promise<{ ok: boolean }>;
+      stopMinecraft: () => Promise<{ ok: boolean }>;
+      openLogs: () => Promise<{ ok: boolean }>;
+      showLogFolder: () => Promise<{ ok: boolean }>;
+      onStatus: (callback: (value: { status: string; message: string }) => void) => () => void;
+      onLog: (callback: (value: string) => void) => () => void;
+      onProgress: (callback: (value: { type: string; task: number; total: number }) => void) => () => void;
+    };
+  }
+}
