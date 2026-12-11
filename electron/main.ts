@@ -954,6 +954,11 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
       root,
       version: { number: version, type: "release", ...(profile.loader !== "vanilla" && profile.loaderProfileId ? { custom: profile.loaderProfileId } : {}) },
       memory: { max: `${runtime.maxRam}G`, min: `${runtime.minRam}G` },
+      // NeoForge 1.21.x needs access to MethodHandles.Lookup.IMPL_LOOKUP on Java 21.
+      // Pass this as a JVM argument (before -cp / main class), only for NeoForge.
+      customArgs: profile.loader === "neoforge"
+        ? ["--add-opens=java.base/java.lang.invoke=ALL-UNNAMED"]
+        : [],
       javaPath: runtime.javaPath
     });
     if (!child) throw new Error("Minecraft Launcher Core не вернул процесс игры.");
