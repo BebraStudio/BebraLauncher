@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
-import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, type ModrinthLoader } from "./modrinth";
+import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
@@ -961,6 +961,22 @@ ipcMain.handle("mods:modrinth-install", async (event, input: { profileId: string
   const result = await installModrinthProject(profile.directory, String(input?.projectId ?? ""), profile.version, loader, input?.versionId ? String(input.versionId) : undefined);
   writeLog("INFO", `Установлен мод Modrinth в «${profile.name}»: добавлено файлов ${result.added}.`);
   return result;
+});
+
+ipcMain.handle("mods:modrinth-check-updates", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  return checkModrinthUpdates(profile.directory, profile.version, loader);
+});
+
+ipcMain.handle("mods:modrinth-update", async (event, input: { profileId: string; projectId: string; versionId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const installed = await updateInstalledMod(profile.directory, String(input?.projectId ?? ""), profile.version, loader, String(input?.versionId ?? ""));
+  writeLog("INFO", `Обновлён мод Modrinth в «${profile.name}».`);
+  return installed;
 });
 
 ipcMain.handle("mods:modrinth-remove", async (event, input: { profileId: string; projectId: string }) => {
