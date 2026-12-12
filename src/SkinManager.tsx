@@ -25,7 +25,16 @@ export default function SkinManager() {
 
   const active = skins.find(item => item.id === selected);
 
-  async function selectSkin(id: string) {\n    setSelected(id);\n    try {\n      await window.bebra.setActiveSkinId({ id });\n      const item = skins.find(skin => skin.id === id);\n      setMessage(item ? `Скин «${item.name}» выбран для следующего запуска игры.` : "Активный скин выбран.");\n    } catch (error) { setMessage(String(error)); }\n  }\n\n  async function addSkin() {
+  async function selectSkin(id: string) {
+    setSelected(id);
+    try {
+      await window.bebra.setActiveSkinId({ id });
+      const item = skins.find(skin => skin.id === id);
+      setMessage(item ? `Скин «${item.name}» выбран для следующего запуска игры.` : "Активный скин выбран.");
+    } catch (error) { setMessage(String(error)); }
+  }
+
+  async function addSkin() {
     setBusy(true);
     try {
       const item = await window.bebra.importSkin();
