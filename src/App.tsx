@@ -49,6 +49,10 @@ export default function App() {
   const [searchingMods, setSearchingMods] = useState(false);
   const [installingMod, setInstallingMod] = useState("");
   const [loadingInstalledMods, setLoadingInstalledMods] = useState(false);
+  type ModrinthVersionOption = { id: string; versionNumber: string; name: string; datePublished: string; versionType: string };
+  const [modVersions, setModVersions] = useState<Record<string, ModrinthVersionOption[]>>({});
+  const [selectedModVersions, setSelectedModVersions] = useState<Record<string, string>>({});
+  const [loadingModVersions, setLoadingModVersions] = useState("");
 
   useEffect(() => { if (profile) localStorage.setItem("bebra-active-profile", profile); }, [profile]);
   useEffect(() => { localStorage.setItem("bebra-nickname", nickname); }, [nickname]);
@@ -245,11 +249,23 @@ export default function App() {
     finally { setSearchingMods(false); }
   }
 
-  async function installMod(projectId: string) {
+  async function loadModVersions(projectId: string) {
+    if (!profile) return;
+    setLoadingModVersions(projectId);
+    try {
+      const versions = await window.bebra.getModrinthVersions({ profileId: profile, projectId });
+      setModVersions(current => ({ ...current, [projectId]: versions }));
+      setSelectedModVersions(current => ({ ...current, [projectId]: versions[0]?.id || "" }));
+      if (!versions.length) setNotice("Для этой сборки совместимые версии не найдены.");
+    } catch (error) { setNotice(`Не удалось получить версии мода: ${String(error)}`); }
+    finally { setLoadingModVersions(""); }
+  }
+
+  async function installMod(projectId: string, versionId?: string) {
     if (!profile) return;
     setInstallingMod(projectId);
     try {
-      const result = await window.bebra.installModrinthMod({ profileId: profile, projectId });
+      const result = await window.bebra.installModrinthMod({ profileId: profile, projectId, ...(versionId ? { versionId } : {}) });
       setInstalledMods(result.installed);
       setNotice(result.added > 1 ? `Мод установлен вместе с ${result.added - 1} обязательными зависимостями.` : "Мод успешно установлен.");
     } catch (error) { setNotice(`Не удалось установить мод: ${String(error)}`); }
@@ -344,7 +360,13 @@ export default function App() {
           {modResults.map(item => <article className="mod-result" key={item.projectId}>
             {item.iconUrl ? <img src={item.iconUrl} alt="" /> : <div className="mod-placeholder"><Package size={22}/></div>}
             <div className="mod-result-copy"><b>{item.title}</b><small>Автор: {item.author} • Загрузок: {item.downloads.toLocaleString("ru-RU")}</small><p>{item.description}</p></div>
-            <button className="primary-small" disabled={Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void installMod(item.projectId)}>{installingMod === item.projectId ? "СКАЧИВАЕМ…" : installedMods.some(mod => mod.projectId === item.projectId) ? "УСТАНОВЛЕН" : "УСТАНОВИТЬ"}</button>
+            <div className="mod-result-actions">
+              <button className="secondary-button" disabled={loadingModVersions === item.projectId || Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void loadModVersions(item.projectId)}>{loadingModVersions === item.projectId ? "ЗАГРУЗКА…" : "ВЕРСИИ"}</button>
+              <button className="primary-small" disabled={Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void installMod(item.projectId, selectedModVersions[item.projectId])}>{installingMod === item.projectId ? "СКАЧИВАЕМ…" : installedMods.some(mod => mod.projectId === item.projectId) ? "УСТАНОВЛЕН" : "УСТАНОВИТЬ"}</button>
+              {modVersions[item.projectId]?.length ? <select aria-label={`Версия мода ${item.title}`} value={selectedModVersions[item.projectId] || modVersions[item.projectId][0].id} onChange={e => setSelectedModVersions(current => ({ ...current, [item.projectId]: e.target.value }))}>
+                {modVersions[item.projectId].map(v => <option key={v.id} value={v.id}>{v.versionNumber} • {v.versionType}</option>)}
+              </select> : null}
+            </div>
           </article>)}
           {!modResults.length && <div className="mod-empty">Введи название мода и нажми «Найти моды».</div>}
         </div>
