@@ -143,8 +143,9 @@ export async function deleteSkin(id: string): Promise<SkinEntry[]> {
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Некорректный идентификатор скина.");
   const items = await readManifest();
   if (!items.some(item => item.id === id)) throw new Error("Скин не найден.");
+  const wasActive = await getActiveSkinId() === id;
   await fs.rm(path.join(skinDirectory(), `${id}.png`), { force: true });
   await writeManifest(items.filter(item => item.id !== id));
-  if (await getActiveSkinId() === id) await writeActiveSkin(null);
+  if (wasActive) await writeActiveSkin(null);
   return listSkins();
 }
