@@ -799,16 +799,24 @@ ipcMain.handle("profiles:import-minecraft", async (event, input: { name: string;
         await copyDirectoryWithoutSymlinks(versionSource, versionDestination);
       }
     }
-    // TLauncher can keep an entire modpack inside .minecraft/versions/<profile>,
-    // rather than in the .minecraft root. Prefer profile-local data when present.
+    // TLauncher can keep modpack data beside the selected version JSON.
+    // World saves are special: root .minecraft/saves belongs to the shared/vanilla
+    // game directory and must never be copied into a modded isolated profile.
     const profileSource = path.join(source, "versions", selected.id);
     for (const folder of ["mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "saves", "screenshots", "kubejs", "scripts", "schematics", "journeymap", "local"]) {
-      // TLauncher may store data either in the .minecraft root or beside the
-      // selected version JSON. Merge both locations instead of choosing one:
-      // an empty profile-local folder must not hide real worlds in root/saves.
       const rootFolder = path.join(source, folder);
       const localFolder = path.join(profileSource, folder);
       const destinationFolder = path.join(directory, folder);
+
+      if (folder === "saves" && selected.loader !== "vanilla") {
+        // Modded profiles receive only their own worlds, if the source profile has any.
+        // If it has no saves folder, prepareProfileFolders creates an empty one.
+        await copyDirectoryWithoutSymlinks(localFolder, destinationFolder);
+        writeLog(`INFO`, `Импорт миров для модифицированной сборки «${name}»: общая .minecraft/saves пропущена.`);
+        continue;
+      }
+
+      // Vanilla imports may receive root worlds; profile-local data is merged too.
       await copyDirectoryWithoutSymlinks(rootFolder, destinationFolder);
       if (path.resolve(localFolder) !== path.resolve(rootFolder)) {
         await copyDirectoryWithoutSymlinks(localFolder, destinationFolder);
