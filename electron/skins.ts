@@ -18,6 +18,7 @@ export type SkinEntry = {
 type StoredSkin = Omit<SkinEntry, "dataUrl">;
 const skinDirectory = () => path.join(app.getPath("userData"), "skins");
 const manifestPath = () => path.join(skinDirectory(), "skins.json");
+const activeSkinPath = () => path.join(skinDirectory(), "active-skin.json");
 const MAX_SKIN_BYTES = 2 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
@@ -38,6 +39,33 @@ async function writeManifest(items: StoredSkin[]) {
   const temporary = path.join(skinDirectory(), `skins.json.tmp-${randomUUID()}`);
   await fs.writeFile(temporary, JSON.stringify(items, null, 2), { encoding: "utf8", mode: 0o600 });
   await fs.rename(temporary, manifestPath());
+}
+
+async function writeActiveSkin(id: string | null) {
+  await fs.mkdir(skinDirectory(), { recursive: true });
+  if (id === null) {
+    await fs.rm(activeSkinPath(), { force: true });
+    return;
+  }
+  const temporary = path.join(skinDirectory(), `active-skin.tmp-${randomUUID()}`);
+  await fs.writeFile(temporary, JSON.stringify({ id }), { encoding: "utf8", mode: 0o600 });
+  await fs.rename(temporary, activeSkinPath());
+}
+
+export async function getActiveSkinId(): Promise<string | null> {
+  try {
+    const value: unknown = JSON.parse(await fs.readFile(activeSkinPath(), "utf8"));
+    if (!value || typeof value !== "object" || typeof (value as { id?: unknown }).id !== "string") return null;
+    const id = (value as { id: string }).id;
+    return (await readManifest()).some(item => item.id === id) ? id : null;
+  } catch { return null; }
+}
+
+export async function setActiveSkinId(id: string): Promise<string> {
+  if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Некорректный идентификатор скина.");
+  if (!(await readManifest()).some(item => item.id === id)) throw new Error("Скин не найден.");
+  await writeActiveSkin(id);
+  return id;
 }
 
 function inspectPng(bytes: Buffer) {
@@ -89,8 +117,13 @@ export async function importSkin(): Promise<SkinEntry | null> {
     ...dimensions,
     createdAt: new Date().toISOString()
   };
-  try { await writeManifest([...current, item]); }
-  catch (error) { await fs.rm(destination, { force: true }).catch(() => undefined); throw error; }
+  try {
+    await writeManifest([...current, item]);
+    await writeActiveSkin(id);
+  } catch (error) {
+    await fs.rm(destination, { force: true }).catch(() => undefined);
+    throw error;
+  }
   return { ...item, dataUrl: `data:image/png;base64,${bytes.toString("base64")}` };
 }
 
@@ -112,5 +145,6 @@ export async function deleteSkin(id: string): Promise<SkinEntry[]> {
   if (!items.some(item => item.id === id)) throw new Error("Скин не найден.");
   await fs.rm(path.join(skinDirectory(), `${id}.png`), { force: true });
   await writeManifest(items.filter(item => item.id !== id));
+  if (await getActiveSkinId() === id) await writeActiveSkin(null);
   return listSkins();
 }
