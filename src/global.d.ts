@@ -21,7 +21,7 @@ declare global {
       updateModrinthMod: (input: { profileId: string; projectId: string; versionId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
       installModrinthMod: (input: { profileId: string; projectId: string; versionId?: string }) => Promise<{ installed: Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>; added: number }>;
       removeModrinthMod: (input: { profileId: string; projectId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
-      listSkins: () => Promise<Array<{ id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string }>>;
+      listSkins: () => Promise<Array<{ id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string }>>;\n      getActiveSkinId: () => Promise<string | null>;\n      setActiveSkinId: (input: { id: string }) => Promise<string>;
       importSkin: () => Promise<{ id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string } | null>;
       updateSkinModel: (input: { id: string; model: "classic" | "slim" }) => Promise<Array<{ id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string }>>;
       deleteSkin: (input: { id: string }) => Promise<Array<{ id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string }>>;
