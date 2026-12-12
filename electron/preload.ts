@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("bebra", {
   appName: "BebraLauncher",
-  version: "0.7.0",
+  version: "0.8.0",
   getProfiles: () => ipcRenderer.invoke("profiles:list"),
   createProfile: (input: { name: string; version: string }) => ipcRenderer.invoke("profiles:create", input),
   chooseImportSource: () => ipcRenderer.invoke("profiles:choose-import-source"),
@@ -19,6 +19,14 @@ contextBridge.exposeInMainWorld("bebra", {
   updateModrinthMod: (input: { profileId: string; projectId: string; versionId: string }) => ipcRenderer.invoke("mods:modrinth-update", input),
   installModrinthMod: (input: { profileId: string; projectId: string; versionId?: string }) => ipcRenderer.invoke("mods:modrinth-install", input),
   removeModrinthMod: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-remove", input),
+  getCurseForgeKeyStatus: () => ipcRenderer.invoke("curseforge:key-status"),
+  setCurseForgeApiKey: (input: { apiKey: string }) => ipcRenderer.invoke("curseforge:set-key", input),
+  removeCurseForgeApiKey: () => ipcRenderer.invoke("curseforge:remove-key"),
+  searchCurseForge: (input: { profileId: string; query: string }) => ipcRenderer.invoke("mods:curseforge-search", input),
+  getCurseForgeVersions: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:curseforge-versions", input),
+  getInstalledCurseForgeMods: (input: { profileId: string }) => ipcRenderer.invoke("mods:curseforge-installed", input),
+  installCurseForgeMod: (input: { profileId: string; projectId: string; fileId: string }) => ipcRenderer.invoke("mods:curseforge-install", input),
+  removeCurseForgeMod: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:curseforge-remove", input),
   getRuntimeSettings: () => ipcRenderer.invoke("launcher:get-runtime-settings"),
   saveRuntimeSettings: (input: { minRam: number; maxRam: number }) => ipcRenderer.invoke("launcher:save-runtime-settings", input),
   chooseJava: () => ipcRenderer.invoke("launcher:choose-java"),
