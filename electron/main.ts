@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
 import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
-import { listSkins, importSkin, updateSkinModel, deleteSkin } from "./skins";
+import { listSkins, importSkin, updateSkinModel, deleteSkin, getActiveSkinId, setActiveSkinId } from "./skins";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
