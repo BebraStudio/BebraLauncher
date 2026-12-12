@@ -61,3 +61,18 @@ nav{display:grid;gap:6px}.nav-item{height:44px;border:0;background:transparent;b
 .installed-mod b{font-size:11px}
 .installed-mod small{font-size:9px;color:#8298b8;margin-top:5px}
 @media(max-width:1050px){.mod-result{align-items:flex-start;flex-wrap:wrap}.mod-result-copy{min-width:calc(100% - 65px)}.mod-result>.primary-small{margin-left:61px}}
+
+
+/* CurseForge provider controls */
+.mod-provider-switch {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+.curseforge-key-card {
+  margin: 12px 0 18px;
+}
+.curseforge-key-card .mod-search {
+  margin-top: 12px;
+}
