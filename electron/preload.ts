@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld("bebra", {
   searchModrinth: (input: { profileId: string; query: string }) => ipcRenderer.invoke("mods:modrinth-search", input),
   getInstalledMods: (input: { profileId: string }) => ipcRenderer.invoke("mods:modrinth-installed", input),
   getModrinthVersions: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-versions", input),
+  checkModrinthUpdates: (input: { profileId: string }) => ipcRenderer.invoke("mods:modrinth-check-updates", input),
+  updateModrinthMod: (input: { profileId: string; projectId: string; versionId: string }) => ipcRenderer.invoke("mods:modrinth-update", input),
   installModrinthMod: (input: { profileId: string; projectId: string; versionId?: string }) => ipcRenderer.invoke("mods:modrinth-install", input),
   removeModrinthMod: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-remove", input),
   getRuntimeSettings: () => ipcRenderer.invoke("launcher:get-runtime-settings"),
