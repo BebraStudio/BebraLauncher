@@ -65,6 +65,11 @@ function safeModId(value: string): number {
   return id;
 }
 
+export async function verifyCurseForgeApiKey(apiKey: string): Promise<void> {
+  const game = await apiRequest<{ id: number; name: string }>(apiKey, `/games/${GAME_ID}`);
+  if (game.id !== GAME_ID) throw new Error("API-ключ не имеет доступа к Minecraft в CurseForge.");
+}
+
 export async function searchCurseForge(apiKey: string, query: string, gameVersion: string, loader: CurseForgeLoader): Promise<CurseForgeSearchHit[]> {
   const params = new URLSearchParams({
     gameId: String(GAME_ID), classId: String(MOD_CLASS_ID),
