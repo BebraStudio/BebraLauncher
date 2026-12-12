@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
-import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, type ModrinthLoader } from "./modrinth";
+import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, type ModrinthLoader } from "./modrinth";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
@@ -940,6 +940,13 @@ ipcMain.handle("mods:modrinth-search", async (event, input: { profileId: string;
   return searchModrinth(query, profile.version, loader);
 });
 
+ipcMain.handle("mods:modrinth-versions", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  return listModrinthVersions(String(input?.projectId ?? ""), profile.version, loader);
+});
+
 ipcMain.handle("mods:modrinth-installed", async (event, input: { profileId: string }) => {
   assertTrustedSender(event);
   const profile = await getProfileById(String(input?.profileId ?? ""));
@@ -947,11 +954,11 @@ ipcMain.handle("mods:modrinth-installed", async (event, input: { profileId: stri
   return listInstalledMods(profile.directory);
 });
 
-ipcMain.handle("mods:modrinth-install", async (event, input: { profileId: string; projectId: string }) => {
+ipcMain.handle("mods:modrinth-install", async (event, input: { profileId: string; projectId: string; versionId?: string }) => {
   assertTrustedSender(event);
   const profile = await getProfileById(String(input?.profileId ?? ""));
   const loader = requireModrinthProfile(profile);
-  const result = await installModrinthProject(profile.directory, String(input?.projectId ?? ""), profile.version, loader);
+  const result = await installModrinthProject(profile.directory, String(input?.projectId ?? ""), profile.version, loader, input?.versionId ? String(input.versionId) : undefined);
   writeLog("INFO", `Установлен мод Modrinth в «${profile.name}»: добавлено файлов ${result.added}.`);
   return result;
 });
