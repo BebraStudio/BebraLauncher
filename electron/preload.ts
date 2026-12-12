@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("bebra", {
   appName: "BebraLauncher",
-  version: "0.6.0-alpha.6",
+  version: "0.7.0",
   getProfiles: () => ipcRenderer.invoke("profiles:list"),
   createProfile: (input: { name: string; version: string }) => ipcRenderer.invoke("profiles:create", input),
   chooseImportSource: () => ipcRenderer.invoke("profiles:choose-import-source"),
@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld("bebra", {
   deleteProfile: (input: { id: string }) => ipcRenderer.invoke("profiles:delete", input),
   openProfileFolder: (input: { id: string }) => ipcRenderer.invoke("profiles:open-folder", input),
   openProfileMods: (input: { id: string }) => ipcRenderer.invoke("profiles:open-mods", input),
+  searchModrinth: (input: { profileId: string; query: string }) => ipcRenderer.invoke("mods:modrinth-search", input),
+  getInstalledMods: (input: { profileId: string }) => ipcRenderer.invoke("mods:modrinth-installed", input),
+  installModrinthMod: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-install", input),
+  removeModrinthMod: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-remove", input),
   getRuntimeSettings: () => ipcRenderer.invoke("launcher:get-runtime-settings"),
   saveRuntimeSettings: (input: { minRam: number; maxRam: number }) => ipcRenderer.invoke("launcher:save-runtime-settings", input),
   chooseJava: () => ipcRenderer.invoke("launcher:choose-java"),

@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
+import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, type ModrinthLoader } from "./modrinth";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
@@ -400,15 +401,194 @@ async function resolveInstalledLoaderProfile(profile: GameProfile): Promise<stri
   return (exact || matches[0]).id;
 }
 
+
+function isJvmRuleAllowed(rules: unknown): boolean {
+  if (!Array.isArray(rules) || rules.length === 0) return true;
+  let allowed = false;
+  for (const rule of rules) {
+    if (!rule || typeof rule !== "object") continue;
+    const item = rule as { action?: string; os?: { name?: string; arch?: string; version?: string } };
+    const osRule = item.os;
+    if (osRule?.name) {
+      const currentOs = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "osx" : "linux";
+      if (osRule.name !== currentOs) continue;
+    }
+    if (osRule?.arch) {
+      const currentArch = process.arch === "x64" ? "x86_64" : process.arch === "ia32" ? "x86" : process.arch;
+      if (!new RegExp(osRule.arch).test(currentArch)) continue;
+    }
+    if (osRule?.version) {
+      const release = os.release();
+      try { if (!new RegExp(osRule.version).test(release)) continue; }
+      catch { continue; }
+    }
+    if (item.action === "allow") allowed = true;
+    else if (item.action === "disallow") allowed = false;
+  }
+  return allowed;
+}
+
+function flattenJvmArguments(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(flattenJvmArguments);
+  if (value && typeof value === "object") {
+    const item = value as { value?: unknown; values?: unknown; rules?: unknown };
+    if (!isJvmRuleAllowed(item.rules)) return [];
+    return flattenJvmArguments(item.value ?? item.values);
+  }
+  return [];
+}
+
+/**
+ * MCLC 3.18.1 only understands argument objects with "value", and treats
+ * even an empty "rules: []" array as a feature-gated argument. TLauncher
+ * exports modern metadata using "values" plus empty rules, so MCLC silently
+ * drops required NeoForge flags such as --launchTarget. Normalize the
+ * imported metadata to plain, already-filtered game arguments.
+ */
+function normalizeMclcGameArguments(metadata: any): { metadata: any; changed: boolean; added: number } {
+  const gameArguments = metadata?.arguments?.game;
+  if (!Array.isArray(gameArguments)) return { metadata, changed: false, added: 0 };
+
+  const normalized: string[] = [];
+  let changed = false;
+  let added = 0;
+
+  for (const entry of gameArguments) {
+    if (typeof entry === "string") {
+      normalized.push(entry);
+      continue;
+    }
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      changed = true;
+      continue;
+    }
+
+    const rawValue = entry.value ?? entry.values;
+    if (rawValue === undefined) {
+      changed = true;
+      continue;
+    }
+
+    const rules = Array.isArray(entry.rules) ? entry.rules : [];
+    const hasFeatureRules = rules.some((rule: any) =>
+      rule && typeof rule === "object" && rule.features &&
+      typeof rule.features === "object" && Object.keys(rule.features).length > 0
+    );
+    if (hasFeatureRules || (rules.length > 0 && !isJvmRuleAllowed(rules))) {
+      changed = true;
+      continue;
+    }
+
+    const values = flattenArgumentValues(rawValue);
+    normalized.push(...values);
+    added += values.length;
+    changed = true;
+  }
+
+  if (!changed) return { metadata, changed: false, added: 0 };
+  return {
+    metadata: { ...metadata, arguments: { ...metadata.arguments, game: normalized } },
+    changed: true,
+    added
+  };
+}
+
+async function normalizeInstalledVersionMetadata(profile: GameProfile, versionId: string) {
+  const metadataPath = path.join(profile.directory, "versions", versionId, `${versionId}.json`);
+  const raw = await fs.readFile(metadataPath, "utf8");
+  const metadata = JSON.parse(raw);
+  const normalized = normalizeMclcGameArguments(metadata);
+  if (!normalized.changed) return;
+  const temporary = `${metadataPath}.bebra-tmp`;
+  await fs.writeFile(temporary, JSON.stringify(normalized.metadata, null, 2) + "\n", "utf8");
+  await fs.rename(temporary, metadataPath);
+  writeLog("INFO", `Нормализованы игровые аргументы профиля ${versionId}: добавлено аргументов ${normalized.added}.`);
+}
+
+async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> {
+  const versionId = profile.loaderProfileId;
+  if (!versionId || !isSafeVersionFolderName(versionId)) {
+    throw new Error("Не найден идентификатор установленной NeoForge-сборки.");
+  }
+  const metadata = await readVersionMetadata(path.join(profile.directory, "versions", versionId), versionId);
+  if (!metadata || !Array.isArray(metadata.arguments?.jvm)) {
+    throw new Error("В метаданных NeoForge отсутствуют JVM-аргументы. Переустанови NeoForge в этой сборке.");
+  }
+
+  const raw = flattenJvmArguments(metadata.arguments.jvm);
+  const args: string[] = [];
+  let skipNext = false;
+  for (const original of raw) {
+    if (skipNext) { skipNext = false; continue; }
+    const value = original
+      .replaceAll("\${library_directory}", path.join(profile.directory, "libraries"))
+      .replaceAll("\${classpath_separator}", path.delimiter)
+      .replaceAll("\${game_directory}", profile.directory)
+      // MCLC 3.18.1 uses the instance root as its native directory for MC 1.19+.
+      .replaceAll("\${natives_directory}", profile.directory)
+      .replaceAll("\${launcher_name}", "BebraLauncher")
+      .replaceAll("\${launcher_version}", app.getVersion())
+      .replaceAll("\${version_name}", versionId);
+
+    if (["-cp", "-classpath", "--class-path"].includes(value)) {
+      skipNext = true;
+      continue;
+    }
+    if (/^(?:--class-path|--class-path=)/.test(value)) continue;
+    if (/^-Djava\.library\.path=/.test(value)) continue;
+    if (/^-Xm[sx]/.test(value)) continue;
+    if (/\$\{[^}]+\}/.test(value)) continue;
+    if (value.trim()) args.push(value);
+  }
+
+  const modulePathIndex = args.findIndex(value => value === "--module-path" || value === "-p" || value.startsWith("--module-path="));
+  if (modulePathIndex < 0) {
+    throw new Error("В метаданных NeoForge не найден путь к Java-модулям. Нужны полные метаданные установленной версии.");
+  }
+  const modulePathValue = args[modulePathIndex].startsWith("--module-path=")
+    ? args[modulePathIndex].slice("--module-path=".length)
+    : args[modulePathIndex + 1];
+  if (!modulePathValue) throw new Error("Метаданные NeoForge содержат пустой путь к Java-модулям.");
+
+  const moduleFiles = modulePathValue.split(path.delimiter).filter(Boolean);
+  const libraryRoot = path.resolve(profile.directory, "libraries");
+  for (const file of moduleFiles) {
+    if (!path.isAbsolute(file)) {
+      throw new Error("Метаданные NeoForge содержат некорректный путь к Java-модулю.");
+    }
+    const relative = path.relative(libraryRoot, path.resolve(file));
+    if (relative.startsWith("..") || path.isAbsolute(relative)) {
+      throw new Error("Путь к Java-модулям NeoForge выходит за пределы папки libraries сборки.");
+    }
+  }
+  return args;
+}
+
 async function copyVersionMetadataFiles(source: string, destination: string) {
   const entries = await fs.readdir(source, { withFileTypes: true }).catch(() => []);
   await fs.mkdir(destination, { recursive: true });
   for (const entry of entries) {
     if (!entry.isFile() || !/\.(json|jar)$/i.test(entry.name)) continue;
     const from = path.join(source, entry.name);
+    const to = path.join(destination, entry.name);
     const stat = await fs.lstat(from).catch(() => null);
     if (!stat?.isFile() || stat.isSymbolicLink()) continue;
-    await fs.copyFile(from, path.join(destination, entry.name));
+
+    if (entry.name.toLowerCase().endsWith(".json")) {
+      try {
+        const metadata = JSON.parse(await fs.readFile(from, "utf8"));
+        const normalized = normalizeMclcGameArguments(metadata);
+        if (normalized.changed) {
+          await fs.writeFile(to, JSON.stringify(normalized.metadata, null, 2) + "\n", "utf8");
+          writeLog("INFO", `При импорте нормализованы игровые аргументы ${entry.name}: ${normalized.added}.`);
+          continue;
+        }
+      } catch (error) {
+        writeLog("WARN", `Не удалось нормализовать метаданные ${entry.name}; копируется исходный JSON: ${String(error)}`);
+      }
+    }
+    await fs.copyFile(from, to);
   }
 }
 
@@ -619,14 +799,28 @@ ipcMain.handle("profiles:import-minecraft", async (event, input: { name: string;
         await copyDirectoryWithoutSymlinks(versionSource, versionDestination);
       }
     }
-    // TLauncher can keep an entire modpack inside .minecraft/versions/<profile>,
-    // rather than in the .minecraft root. Prefer profile-local data when present.
+    // TLauncher can keep modpack data beside the selected version JSON.
+    // World saves are special: root .minecraft/saves belongs to the shared/vanilla
+    // game directory and must never be copied into a modded isolated profile.
     const profileSource = path.join(source, "versions", selected.id);
     for (const folder of ["mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "saves", "screenshots", "kubejs", "scripts", "schematics", "journeymap", "local"]) {
+      const rootFolder = path.join(source, folder);
       const localFolder = path.join(profileSource, folder);
-      const localStat = await fs.lstat(localFolder).catch(() => null);
-      const folderSource = localStat?.isDirectory() && !localStat.isSymbolicLink() ? localFolder : path.join(source, folder);
-      await copyDirectoryWithoutSymlinks(folderSource, path.join(directory, folder));
+      const destinationFolder = path.join(directory, folder);
+
+      if (folder === "saves" && selected.loader !== "vanilla") {
+        // Modded profiles receive only their own worlds, if the source profile has any.
+        // If it has no saves folder, prepareProfileFolders creates an empty one.
+        await copyDirectoryWithoutSymlinks(localFolder, destinationFolder);
+        writeLog(`INFO`, `Импорт миров для модифицированной сборки «${name}»: общая .minecraft/saves пропущена.`);
+        continue;
+      }
+
+      // Vanilla imports may receive root worlds; profile-local data is merged too.
+      await copyDirectoryWithoutSymlinks(rootFolder, destinationFolder);
+      if (path.resolve(localFolder) !== path.resolve(rootFolder)) {
+        await copyDirectoryWithoutSymlinks(localFolder, destinationFolder);
+      }
     }
     for (const file of ["options.txt", "optionsof.txt", "servers.dat", "servers.dat_old", "usercache.json"]) {
       const localFile = path.join(profileSource, file);
@@ -686,6 +880,9 @@ ipcMain.handle("profiles:update-version", async (event, input: { id: string; ver
   const profiles = await ensureProfiles();
   const index = profiles.findIndex(item => item.id === input?.id);
   if (index < 0) throw new Error("Сборка не найдена.");
+  if (profiles[index].loader !== "vanilla" && profiles[index].version !== version) {
+    throw new Error("Нельзя менять версию Minecraft у сборки с установленным загрузчиком. Создай отдельную сборку для другой версии, чтобы не повредить моды.");
+  }
   profiles[index] = { ...profiles[index], version };
   await writeProfiles(profiles);
   writeLog("INFO", `Для сборки «${profiles[index].name}» выбрана Minecraft ${version}.`);
@@ -724,10 +921,54 @@ ipcMain.handle("profiles:open-mods", async (event, input: { id: string }) => {
   return { ok: true };
 });
 
+function requireModrinthProfile(profile: GameProfile): ModrinthLoader {
+  if (profile.loader !== "fabric" && profile.loader !== "forge" && profile.loader !== "neoforge") {
+    throw new Error("Сначала выбери сборку с установленным Fabric, Forge или NeoForge.");
+  }
+  if (profile.id === "legacy-vanilla-profile" || path.resolve(profile.directory) !== path.resolve(path.join(INSTANCE_DIRECTORY(), profile.id))) {
+    throw new Error("Каталог модов доступен только для изолированных сборок BebraLauncher.");
+  }
+  return profile.loader;
+}
+
+ipcMain.handle("mods:modrinth-search", async (event, input: { profileId: string; query: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const query = String(input?.query ?? "").trim().slice(0, 100);
+  writeLog("INFO", `Поиск Modrinth: Minecraft ${profile.version}, ${loader}, запрос "${query}".`);
+  return searchModrinth(query, profile.version, loader);
+});
+
+ipcMain.handle("mods:modrinth-installed", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  return listInstalledMods(profile.directory);
+});
+
+ipcMain.handle("mods:modrinth-install", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const result = await installModrinthProject(profile.directory, String(input?.projectId ?? ""), profile.version, loader);
+  writeLog("INFO", `Установлен мод Modrinth в «${profile.name}»: добавлено файлов ${result.added}.`);
+  return result;
+});
+
+ipcMain.handle("mods:modrinth-remove", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  const installed = await removeInstalledMod(profile.directory, String(input?.projectId ?? ""));
+  writeLog("INFO", `Удалён мод Modrinth из «${profile.name}».`);
+  return installed;
+});
+
 type InstallableLoader = "fabric" | "forge" | "neoforge";
 
 async function downloadInstaller(url: string, destination: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/0.6.0-alpha.5" } });
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/0.7.0" } });
   if (!response.ok) throw new Error(`Не удалось скачать установщик (${response.status}): ${url}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length < 10_000 || bytes.length > 150 * 1024 * 1024) throw new Error("Скачанный файл имеет неожиданный размер. Установка отменена.");
@@ -866,6 +1107,10 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
         }
         profile.loaderProfileId = loaderProfileId;
       }
+      // Also repair already-imported instances created before the metadata normalizer existed.
+      if (profile.loader === "neoforge" || profile.loader === "forge" || profile.loader === "fabric") {
+        await normalizeInstalledVersionMetadata(profile, loaderProfileId);
+      }
     }
   } catch (error) {
     activeClient = null;
@@ -906,6 +1151,11 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
       root,
       version: { number: version, type: "release", ...(profile.loader !== "vanilla" && profile.loaderProfileId ? { custom: profile.loaderProfileId } : {}) },
       memory: { max: `${runtime.maxRam}G`, min: `${runtime.minRam}G` },
+      // MCLC 3.18.1 builds a plain -cp command and ignores arguments.jvm from
+      // modern NeoForge metadata. Reuse NeoForge's own JVM module-path arguments.
+      customArgs: profile.loader === "neoforge"
+        ? await getNeoForgeJvmArguments(profile)
+        : [],
       javaPath: runtime.javaPath
     });
     if (!child) throw new Error("Minecraft Launcher Core не вернул процесс игры.");

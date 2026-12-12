@@ -14,6 +14,10 @@ declare global {
       deleteProfile: (input: { id: string }) => Promise<{ ok: boolean; filesPreserved: boolean }>;
       openProfileFolder: (input: { id: string }) => Promise<{ ok: boolean }>;
       openProfileMods: (input: { id: string }) => Promise<{ ok: boolean }>;
+      searchModrinth: (input: { profileId: string; query: string }) => Promise<Array<{ projectId: string; slug: string; title: string; description: string; author: string; downloads: number; iconUrl?: string }>>;
+      getInstalledMods: (input: { profileId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
+      installModrinthMod: (input: { profileId: string; projectId: string }) => Promise<{ installed: Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>; added: number }>;
+      removeModrinthMod: (input: { profileId: string; projectId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
       getRuntimeSettings: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
       saveRuntimeSettings: (input: { minRam: number; maxRam: number }) => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
       chooseJava: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
