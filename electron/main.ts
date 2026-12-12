@@ -439,6 +439,73 @@ function flattenJvmArguments(value: unknown): string[] {
   return [];
 }
 
+/**
+ * MCLC 3.18.1 only understands argument objects with "value", and treats
+ * even an empty "rules: []" array as a feature-gated argument. TLauncher
+ * exports modern metadata using "values" plus empty rules, so MCLC silently
+ * drops required NeoForge flags such as --launchTarget. Normalize the
+ * imported metadata to plain, already-filtered game arguments.
+ */
+function normalizeMclcGameArguments(metadata: any): { metadata: any; changed: boolean; added: number } {
+  const gameArguments = metadata?.arguments?.game;
+  if (!Array.isArray(gameArguments)) return { metadata, changed: false, added: 0 };
+
+  const normalized: string[] = [];
+  let changed = false;
+  let added = 0;
+
+  for (const entry of gameArguments) {
+    if (typeof entry === "string") {
+      normalized.push(entry);
+      continue;
+    }
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      changed = true;
+      continue;
+    }
+
+    const rawValue = entry.value ?? entry.values;
+    if (rawValue === undefined) {
+      changed = true;
+      continue;
+    }
+
+    const rules = Array.isArray(entry.rules) ? entry.rules : [];
+    const hasFeatureRules = rules.some((rule: any) =>
+      rule && typeof rule === "object" && rule.features &&
+      typeof rule.features === "object" && Object.keys(rule.features).length > 0
+    );
+    if (hasFeatureRules || (rules.length > 0 && !isJvmRuleAllowed(rules))) {
+      changed = true;
+      continue;
+    }
+
+    const values = flattenArgumentValues(rawValue);
+    normalized.push(...values);
+    added += values.length;
+    changed = true;
+  }
+
+  if (!changed) return { metadata, changed: false, added: 0 };
+  return {
+    metadata: { ...metadata, arguments: { ...metadata.arguments, game: normalized } },
+    changed: true,
+    added
+  };
+}
+
+async function normalizeInstalledVersionMetadata(profile: GameProfile, versionId: string) {
+  const metadataPath = path.join(profile.directory, "versions", versionId, `${versionId}.json`);
+  const raw = await fs.readFile(metadataPath, "utf8");
+  const metadata = JSON.parse(raw);
+  const normalized = normalizeMclcGameArguments(metadata);
+  if (!normalized.changed) return;
+  const temporary = `${metadataPath}.bebra-tmp`;
+  await fs.writeFile(temporary, JSON.stringify(normalized.metadata, null, 2) + "\n", "utf8");
+  await fs.rename(temporary, metadataPath);
+  writeLog("INFO", `Нормализованы игровые аргументы профиля ${versionId}: добавлено аргументов ${normalized.added}.`);
+}
+
 async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> {
   const versionId = profile.loaderProfileId;
   if (!versionId || !isSafeVersionFolderName(versionId)) {
@@ -504,9 +571,24 @@ async function copyVersionMetadataFiles(source: string, destination: string) {
   for (const entry of entries) {
     if (!entry.isFile() || !/\.(json|jar)$/i.test(entry.name)) continue;
     const from = path.join(source, entry.name);
+    const to = path.join(destination, entry.name);
     const stat = await fs.lstat(from).catch(() => null);
     if (!stat?.isFile() || stat.isSymbolicLink()) continue;
-    await fs.copyFile(from, path.join(destination, entry.name));
+
+    if (entry.name.toLowerCase().endsWith(".json")) {
+      try {
+        const metadata = JSON.parse(await fs.readFile(from, "utf8"));
+        const normalized = normalizeMclcGameArguments(metadata);
+        if (normalized.changed) {
+          await fs.writeFile(to, JSON.stringify(normalized.metadata, null, 2) + "\n", "utf8");
+          writeLog("INFO", `При импорте нормализованы игровые аргументы ${entry.name}: ${normalized.added}.`);
+          continue;
+        }
+      } catch (error) {
+        writeLog("WARN", `Не удалось нормализовать метаданные ${entry.name}; копируется исходный JSON: ${String(error)}`);
+      }
+    }
+    await fs.copyFile(from, to);
   }
 }
 
@@ -1010,6 +1092,10 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
           await writeProfiles(storedProfiles);
         }
         profile.loaderProfileId = loaderProfileId;
+      }
+      // Also repair already-imported instances created before the metadata normalizer existed.
+      if (profile.loader === "neoforge" || profile.loader === "forge" || profile.loader === "fabric") {
+        await normalizeInstalledVersionMetadata(profile, loaderProfileId);
       }
     }
   } catch (error) {
