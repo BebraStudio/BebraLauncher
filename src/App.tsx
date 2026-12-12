@@ -53,6 +53,10 @@ export default function App() {
   const [modVersions, setModVersions] = useState<Record<string, ModrinthVersionOption[]>>({});
   const [selectedModVersions, setSelectedModVersions] = useState<Record<string, string>>({});
   const [loadingModVersions, setLoadingModVersions] = useState("");
+  type ModrinthUpdate = { projectId: string; title: string; currentVersion: string; latestVersion: string; latestVersionId: string };
+  const [modUpdates, setModUpdates] = useState<ModrinthUpdate[]>([]);
+  const [checkingModUpdates, setCheckingModUpdates] = useState(false);
+  const [updatingMod, setUpdatingMod] = useState("");
 
   useEffect(() => { if (profile) localStorage.setItem("bebra-active-profile", profile); }, [profile]);
   useEffect(() => { localStorage.setItem("bebra-nickname", nickname); }, [nickname]);
@@ -249,6 +253,28 @@ export default function App() {
     finally { setSearchingMods(false); }
   }
 
+  async function checkForModUpdates() {
+    if (!profile) return;
+    setCheckingModUpdates(true);
+    try {
+      const updates = await window.bebra.checkModrinthUpdates({ profileId: profile });
+      setModUpdates(updates);
+      setNotice(updates.length ? `Найдены обновления: ${updates.length}.` : "Все установленные через BebraLauncher моды актуальны.");
+    } catch (error) { setNotice(`Не удалось проверить обновления: ${String(error)}`); }
+    finally { setCheckingModUpdates(false); }
+  }
+
+  async function updateMod(item: ModrinthUpdate) {
+    if (!profile || !window.confirm(`Обновить «${item.title}» с версии ${item.currentVersion} до ${item.latestVersion}?`)) return;
+    setUpdatingMod(item.projectId);
+    try {
+      setInstalledMods(await window.bebra.updateModrinthMod({ profileId: profile, projectId: item.projectId, versionId: item.latestVersionId }));
+      setModUpdates(current => current.filter(update => update.projectId !== item.projectId));
+      setNotice(`Мод «${item.title}» обновлён.`);
+    } catch (error) { setNotice(`Не удалось обновить мод: ${String(error)}`); }
+    finally { setUpdatingMod(""); }
+  }
+
   async function loadModVersions(projectId: string) {
     if (!profile) return;
     setLoadingModVersions(projectId);
@@ -371,6 +397,8 @@ export default function App() {
           {!modResults.length && <div className="mod-empty">Введи название мода и нажми «Найти моды».</div>}
         </div>
         <div className="mod-section-heading"><b>Установленные через BebraLauncher</b><span>{installedMods.length} файлов модов</span></div>
+        <div className="mod-update-toolbar"><button className="secondary-button" disabled={checkingModUpdates || !installedMods.length} onClick={() => void checkForModUpdates()}>{checkingModUpdates ? "ПРОВЕРЯЕМ…" : "ПРОВЕРИТЬ ОБНОВЛЕНИЯ"}</button><span>{modUpdates.length ? `Доступно обновлений: ${modUpdates.length}` : "Проверяй обновления вручную"}</span></div>
+        {modUpdates.map(item => <div className="installed-mod" key={item.projectId}><div><b>{item.title}</b><small>{item.currentVersion} → {item.latestVersion}</small></div><button className="primary-small" disabled={Boolean(updatingMod)} onClick={() => void updateMod(item)}>{updatingMod === item.projectId ? "ОБНОВЛЯЕМ…" : "ОБНОВИТЬ"}</button></div>)}
         {loadingInstalledMods ? <div className="mod-empty">Загружаем список…</div> : installedMods.length ? installedMods.map(item => <div className="installed-mod" key={item.projectId}><div><b>{item.title}</b><small>{item.fileName} • версия {item.versionNumber}</small></div><button className="secondary-button" onClick={() => void uninstallMod(item.projectId)}><Trash2 size={14}/> Удалить</button></div>) : <div className="mod-empty">Пока нет модов, установленных через каталог BebraLauncher. Ручные JAR-файлы не затрагиваются.</div>}
       </section>}
       {tab === "versions" && <section className="content-panel"><div className="eyebrow">БИБЛИОТЕКА MINECRAFT</div><h2>Версии игры</h2><p>Список релизов загружается из официального манифеста Mojang. Выбор версии доступен на главной странице.</p><button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Загрузка…" : "Обновить список"}</button><div className="feature-list"><div><b>{versions.length} релизов</b><small>Получено из манифеста Mojang</small></div><div><b>{version}</b><small>Сейчас выбрана</small></div></div></section>}
