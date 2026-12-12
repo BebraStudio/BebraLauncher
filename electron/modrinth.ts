@@ -65,6 +65,28 @@ type ModrinthVersion = {
 };
 type DownloadItem = { projectId: string; title: string; version: ModrinthVersion; file: ModrinthFile; tempPath: string };
 
+export type ModrinthVersionOption = {
+  id: string;
+  versionNumber: string;
+  name: string;
+  datePublished: string;
+  versionType: string;
+};
+
+export async function listModrinthVersions(projectId: string, gameVersion: string, loader: ModrinthLoader): Promise<ModrinthVersionOption[]> {
+  if (!/^[a-zA-Z0-9]{8,64}$/.test(projectId)) throw new Error("Некорректный идентификатор проекта Modrinth.");
+  const versions = await getCompatibleVersions(projectId, gameVersion, loader);
+  return versions.filter(version => Array.isArray(version.files) && version.files.some(file => /^.+\\.jar$/i.test(file.filename)))
+    .map(version => ({
+      id: version.id,
+      versionNumber: version.version_number,
+      name: String((version as any).name || version.version_number),
+      datePublished: String((version as any).date_published || ""),
+      versionType: String((version as any).version_type || "release")
+    }));
+}
+
+
 async function readManifest(modsDirectory: string): Promise<InstalledMod[]> {
   try {
     const raw = JSON.parse(await fs.readFile(path.join(modsDirectory, MANIFEST), "utf8"));
@@ -117,7 +139,8 @@ export async function installModrinthProject(
   profileDirectory: string,
   projectId: string,
   gameVersion: string,
-  loader: ModrinthLoader
+  loader: ModrinthLoader,
+  selectedVersionId?: string
 ): Promise<{ installed: InstalledMod[]; added: number }> {
   if (!/^[a-zA-Z0-9]{8,64}$/.test(projectId)) throw new Error("Некорректный идентификатор проекта Modrinth.");
   const modsDirectory = path.join(profileDirectory, "mods");
@@ -162,7 +185,11 @@ export async function installModrinthProject(
   };
 
   try {
-    await resolveProject(projectId);
+    if (selectedVersionId) {
+      const compatible = await getCompatibleVersions(projectId, gameVersion, loader);
+      if (!compatible.some(version => version.id === selectedVersionId)) throw new Error("Выбранная версия не совместима с этой сборкой.");
+    }
+    await resolveProject(projectId, selectedVersionId);
     const plannedNames = new Set<string>();
     for (const item of staged) {
       const name = item.file.filename.toLowerCase();
