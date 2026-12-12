@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash2, ShieldCheck, UserRound, Image as ImageIcon } from "lucide-react";
+import Skin3DPreview from "./Skin3DPreview";
 
 type Skin = { id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string };
 
@@ -64,7 +65,7 @@ export default function SkinManager() {
     <div className="skin-layout">
       <div className="skin-preview-card">
         <div className="skin-preview-stage">
-          {active ? <img className="skin-texture-preview" src={active.dataUrl} alt={active.name}/> :
+          {active ? <Skin3DPreview skin={active} onError={setMessage}/> :
             <div className="skin-no-preview"><UserRound size={46}/><span>Выбери или добавь скин</span></div>}
         </div>
         {active ? <>
@@ -87,7 +88,7 @@ export default function SkinManager() {
     </div>
     <div className="skin-connect-card">
       <div className="skin-connect-icon"><ShieldCheck size={21}/></div>
-      <div><b>Применение на BebraCraft</b><p>Библиотека уже готова. Подключение к SkinsRestorer через защищённый мост BebraCraft добавим следующим этапом — пока скин не отправляется на сервер.</p></div>
+      <div><b>Применение на BebraCraft</b><p>3D-просмотр уже работает локально. Применение к игроку BebraCraft и Microsoft-аккаунту подключим отдельными защищёнными интеграциями; пока выбор скина не меняет внешний вид в игре.</p></div>
       <span className="tag">СЛЕДУЮЩИЙ ЭТАП</span>
     </div>
     <div className="skin-message">{message}</div>
