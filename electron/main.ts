@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
 import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
+import { listSkins, importSkin, updateSkinModel, deleteSkin } from "./skins";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
@@ -1079,6 +1080,30 @@ ipcMain.handle("profiles:install-loader", async (event, input: { profileId: stri
   } finally {
     await fs.rm(tempInstaller, { force: true }).catch(() => undefined);
   }
+});
+
+ipcMain.handle("skins:list", async (event) => {
+  assertTrustedSender(event);
+  return listSkins();
+});
+
+ipcMain.handle("skins:import", async (event) => {
+  assertTrustedSender(event);
+  const skin = await importSkin();
+  if (skin) writeLog("INFO", `Добавлен PNG-скин «${skin.name}» в локальную библиотеку.`);
+  return skin;
+});
+
+ipcMain.handle("skins:update-model", async (event, input: { id: string; model: "classic" | "slim" }) => {
+  assertTrustedSender(event);
+  return updateSkinModel(String(input?.id ?? ""), input?.model);
+});
+
+ipcMain.handle("skins:delete", async (event, input: { id: string }) => {
+  assertTrustedSender(event);
+  const result = await deleteSkin(String(input?.id ?? ""));
+  writeLog("INFO", "Скин удалён из локальной библиотеки.");
+  return result;
 });
 
 ipcMain.handle("minecraft:versions", async (event) => {
