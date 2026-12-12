@@ -140,6 +140,7 @@ export async function installCurseForgeFile(
   if (!selected) throw new Error("Выбранный файл не подходит для этой версии Minecraft или загрузчика.");
 
   const file = await apiRequest<CurseForgeFile>(apiKey, `/mods/${modId}/files/${numericFileId}`);
+  const mod = await apiRequest<CurseForgeMod>(apiKey, `/mods/${modId}`);
   if (file.modId !== modId || file.id !== numericFileId || file.isAvailable === false ||
       path.basename(file.fileName) !== file.fileName || !/^.+\.jar$/i.test(file.fileName)) {
     throw new Error("CurseForge вернул неподходящий файл. Установка отменена.");
@@ -175,7 +176,7 @@ export async function installCurseForgeFile(
     await fs.writeFile(tempFile, bytes, { flag: "wx" });
     await fs.rename(tempFile, destination);
     const installed: InstalledCurseForgeMod = {
-      projectId, title: selected.displayName.split(" (")[0] || `CurseForge mod ${projectId}`,
+      projectId, title: mod.name || `CurseForge mod ${projectId}`,
       fileId, fileName: file.fileName, versionName: selected.displayName,
       installedAt: new Date().toISOString()
     };
