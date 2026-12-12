@@ -21,6 +21,14 @@ declare global {
       updateModrinthMod: (input: { profileId: string; projectId: string; versionId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
       installModrinthMod: (input: { profileId: string; projectId: string; versionId?: string }) => Promise<{ installed: Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>; added: number }>;
       removeModrinthMod: (input: { profileId: string; projectId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
+      getCurseForgeKeyStatus: () => Promise<{ configured: boolean }>;
+      setCurseForgeApiKey: (input: { apiKey: string }) => Promise<{ configured: boolean }>;
+      removeCurseForgeApiKey: () => Promise<{ configured: boolean }>;
+      searchCurseForge: (input: { profileId: string; query: string }) => Promise<Array<{ projectId: string; slug: string; title: string; description: string; author: string; downloads: number; iconUrl?: string; websiteUrl?: string }>>;
+      getCurseForgeVersions: (input: { profileId: string; projectId: string }) => Promise<Array<{ id: string; displayName: string; fileName: string; date: string; downloads: number; releaseType: "release" | "beta" | "alpha" }>>;
+      getInstalledCurseForgeMods: (input: { profileId: string }) => Promise<Array<{ projectId: string; title: string; fileId: string; fileName: string; versionName: string; installedAt: string }>>;
+      installCurseForgeMod: (input: { profileId: string; projectId: string; fileId: string }) => Promise<{ installed: Array<{ projectId: string; title: string; fileId: string; fileName: string; versionName: string; installedAt: string }> }>;
+      removeCurseForgeMod: (input: { profileId: string; projectId: string }) => Promise<Array<{ projectId: string; title: string; fileId: string; fileName: string; versionName: string; installedAt: string }>>;
       getRuntimeSettings: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
       saveRuntimeSettings: (input: { minRam: number; maxRam: number }) => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
       chooseJava: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
