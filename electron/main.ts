@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, type IpcMainInvokeEvent } from "electron";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
 import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
+import { verifyCurseForgeApiKey, searchCurseForge, listCurseForgeVersions, listInstalledCurseForgeMods, installCurseForgeFile, removeCurseForgeMod } from "./curseforge";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
@@ -185,6 +186,31 @@ async function getRuntimeSettings(): Promise<RuntimeSettings> {
 async function currentMinecraftDirectory() {
   const settings = await readSettings();
   return settings.minecraftDirectory || defaultMinecraftDirectory();
+}
+
+const CURSEFORGE_KEY_FILE = () => path.join(app.getPath("userData"), "curseforge-key.bin");
+
+async function readCurseForgeApiKey(): Promise<string | null> {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows не предоставил защищённое хранилище для API-ключа.");
+    const encrypted = await fs.readFile(CURSEFORGE_KEY_FILE());
+    return safeStorage.decryptString(encrypted);
+  } catch (error: any) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function saveCurseForgeApiKey(apiKey: string) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error("Защищённое хранилище недоступно. API-ключ не сохранён.");
+  const encrypted = safeStorage.encryptString(apiKey);
+  await fs.writeFile(CURSEFORGE_KEY_FILE(), encrypted, { mode: 0o600 });
+}
+
+async function requireCurseForgeApiKey(): Promise<string> {
+  const key = await readCurseForgeApiKey();
+  if (!key) throw new Error("Сначала добавь API-ключ CurseForge в настройках каталога.");
+  return key;
 }
 
 const PROFILE_FILE = () => path.join(app.getPath("userData"), "profiles.json");
@@ -985,6 +1011,73 @@ ipcMain.handle("mods:modrinth-remove", async (event, input: { profileId: string;
   requireModrinthProfile(profile);
   const installed = await removeInstalledMod(profile.directory, String(input?.projectId ?? ""));
   writeLog("INFO", `Удалён мод Modrinth из «${profile.name}».`);
+  return installed;
+});
+
+ipcMain.handle("curseforge:key-status", async (event) => {
+  assertTrustedSender(event);
+  return { configured: Boolean(await readCurseForgeApiKey()) };
+});
+
+ipcMain.handle("curseforge:set-key", async (event, input: { apiKey: string }) => {
+  assertTrustedSender(event);
+  const apiKey = String(input?.apiKey ?? "").trim();
+  if (apiKey.length < 20 || apiKey.length > 512 || /[\\r\\n]/.test(apiKey)) {
+    throw new Error("API-ключ выглядит некорректно. Проверь его в CurseForge Console.");
+  }
+  await verifyCurseForgeApiKey(apiKey);
+  await saveCurseForgeApiKey(apiKey);
+  writeLog("INFO", "API-ключ CurseForge проверен и сохранён в защищённом хранилище Windows.");
+  return { configured: true };
+});
+
+ipcMain.handle("curseforge:remove-key", async (event) => {
+  assertTrustedSender(event);
+  await fs.rm(CURSEFORGE_KEY_FILE(), { force: true });
+  writeLog("INFO", "API-ключ CurseForge удалён из локального хранилища.");
+  return { configured: false };
+});
+
+ipcMain.handle("mods:curseforge-search", async (event, input: { profileId: string; query: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const apiKey = await requireCurseForgeApiKey();
+  const query = String(input?.query ?? "").trim().slice(0, 100);
+  writeLog("INFO", `Поиск CurseForge: Minecraft ${profile.version}, ${loader}, запрос "${query}".`);
+  return searchCurseForge(apiKey, query, profile.version, loader);
+});
+
+ipcMain.handle("mods:curseforge-versions", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  return listCurseForgeVersions(await requireCurseForgeApiKey(), String(input?.projectId ?? ""), profile.version, loader);
+});
+
+ipcMain.handle("mods:curseforge-installed", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  return listInstalledCurseForgeMods(profile.directory);
+});
+
+ipcMain.handle("mods:curseforge-install", async (event, input: { profileId: string; projectId: string; fileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const result = await installCurseForgeFile(await requireCurseForgeApiKey(), profile.directory,
+    String(input?.projectId ?? ""), String(input?.fileId ?? ""), profile.version, loader);
+  writeLog("INFO", `Установлен мод CurseForge в «${profile.name}».`);
+  return result;
+});
+
+ipcMain.handle("mods:curseforge-remove", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  const installed = await removeCurseForgeMod(profile.directory, String(input?.projectId ?? ""));
+  writeLog("INFO", `Удалён мод CurseForge из «${profile.name}».`);
   return installed;
 });
 
