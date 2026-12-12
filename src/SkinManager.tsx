@@ -25,7 +25,7 @@ export default function SkinManager() {
 
   const active = skins.find(item => item.id === selected);
 
-  async function addSkin() {
+  async function selectSkin(id: string) {\n    setSelected(id);\n    try {\n      await window.bebra.setActiveSkinId({ id });\n      const item = skins.find(skin => skin.id === id);\n      setMessage(item ? `Скин «${item.name}» выбран для следующего запуска игры.` : "Активный скин выбран.");\n    } catch (error) { setMessage(String(error)); }\n  }\n\n  async function addSkin() {
     setBusy(true);
     try {
       const item = await window.bebra.importSkin();
@@ -80,7 +80,7 @@ export default function SkinManager() {
       <div className="skin-library-card">
         <div className="skin-section-title"><b>Моя библиотека</b><span>{skins.length} скинов</span></div>
         {loading ? <div className="mod-empty">Загружаем библиотеку…</div> : skins.length ? <div className="skin-grid">
-          {skins.map(item => <button key={item.id} className={`skin-tile ${selected === item.id ? "active" : ""}`} onClick={() => setSelected(item.id)}>
+          {skins.map(item => <button key={item.id} className={`skin-tile ${selected === item.id ? "active" : ""}`} onClick={() => void selectSkin(item.id)}>
             <img src={item.dataUrl} alt=""/><span>{item.name}</span><small>{item.model === "slim" ? "Alex" : "Steve"}</small>
           </button>)}
         </div> : <div className="skin-empty"><ImageIcon size={28}/><b>Пока нет скинов</b><span>Добавь PNG-файл со своего компьютера.</span></div>}
@@ -88,7 +88,7 @@ export default function SkinManager() {
     </div>
     <div className="skin-connect-card">
       <div className="skin-connect-icon"><ShieldCheck size={21}/></div>
-      <div><b>Применение на BebraCraft</b><p>3D-просмотр уже работает локально. Применение к игроку BebraCraft и Microsoft-аккаунту подключим отдельными защищёнными интеграциями; пока выбор скина не меняет внешний вид в игре.</p></div>
+      <div><b>Применение на BebraCraft</b><p>3D-просмотр уже работает локально. Выбранный скин теперь сохраняется в лаунчере. Следующий шаг — подключить его к клиенту Minecraft через Bebra Skin Mod.</p></div>
       <span className="tag">СЛЕДУЮЩИЙ ЭТАП</span>
     </div>
     <div className="skin-message">{message}</div>
