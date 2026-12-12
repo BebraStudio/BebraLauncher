@@ -230,6 +230,96 @@ export async function installModrinthProject(
   }
 }
 
+export type ModrinthUpdate = {
+  projectId: string;
+  title: string;
+  currentVersion: string;
+  latestVersion: string;
+  latestVersionId: string;
+};
+
+export async function checkModrinthUpdates(profileDirectory: string, gameVersion: string, loader: ModrinthLoader): Promise<ModrinthUpdate[]> {
+  const installed = await listInstalledMods(profileDirectory);
+  const updates: ModrinthUpdate[] = [];
+  for (const mod of installed) {
+    const versions = await getCompatibleVersions(mod.projectId, gameVersion, loader);
+    const latest = versions.find(version => version.files?.some(file => /^.+\.jar$/i.test(file.filename)));
+    if (latest && latest.id !== mod.versionId) {
+      updates.push({
+        projectId: mod.projectId,
+        title: mod.title,
+        currentVersion: mod.versionNumber,
+        latestVersion: latest.version_number,
+        latestVersionId: latest.id
+      });
+    }
+  }
+  return updates;
+}
+
+export async function updateInstalledMod(
+  profileDirectory: string,
+  projectId: string,
+  gameVersion: string,
+  loader: ModrinthLoader,
+  versionId: string
+): Promise<InstalledMod[]> {
+  const modsDirectory = path.join(profileDirectory, "mods");
+  const installed = await readManifest(modsDirectory);
+  const current = installed.find(item => item.projectId === projectId);
+  if (!current) throw new Error("Мод не найден в манифесте BebraLauncher.");
+  const compatible = await getCompatibleVersions(projectId, gameVersion, loader);
+  const version = compatible.find(item => item.id === versionId);
+  if (!version) throw new Error("Обновление больше не доступно или несовместимо с этой сборкой.");
+  const file = version.files?.find(item => item.primary) || version.files?.[0];
+  if (!file || path.basename(file.filename) !== file.filename || !/\.jar$/i.test(file.filename)) {
+    throw new Error("В новой версии не найден корректный JAR-файл.");
+  }
+
+  const tempDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "bebra-mod-update-"));
+  const stagedPath = path.join(tempDirectory, "verified-mod.jar");
+  const oldPath = path.join(modsDirectory, current.fileName);
+  const newPath = path.join(modsDirectory, file.filename);
+  const backupPath = path.join(tempDirectory, "previous-mod.jar");
+  let oldMoved = false;
+  let newMoved = false;
+  try {
+    await downloadAndVerify(file, stagedPath);
+    if (path.resolve(oldPath) !== path.resolve(newPath)) {
+      const collision = await fs.lstat(newPath).catch(() => null);
+      if (collision) throw new Error("Новый файл совпадает с уже существующим JAR. Ничего не заменено.");
+    }
+    const oldStat = await fs.lstat(oldPath).catch(() => null);
+    if (oldStat?.isFile() && !oldStat.isSymbolicLink()) {
+      await fs.rename(oldPath, backupPath);
+      oldMoved = true;
+    } else {
+      throw new Error("Старый файл мода не найден. Обновление отменено.");
+    }
+    await fs.rename(stagedPath, newPath);
+    newMoved = true;
+    const next = installed.map(item => item.projectId === projectId ? {
+      ...item,
+      fileName: file.filename,
+      versionId: version.id,
+      versionNumber: version.version_number,
+      installedAt: new Date().toISOString()
+    } : item);
+    const manifestPath = path.join(modsDirectory, MANIFEST);
+    const manifestTemp = `${manifestPath}.tmp-${randomUUID()}`;
+    await fs.writeFile(manifestTemp, JSON.stringify(next, null, 2), { encoding: "utf8", mode: 0o600 });
+    await fs.rename(manifestTemp, manifestPath);
+    await fs.rm(backupPath, { force: true });
+    return next;
+  } catch (error) {
+    if (newMoved) await fs.rm(newPath, { force: true }).catch(() => undefined);
+    if (oldMoved) await fs.rename(backupPath, oldPath).catch(() => undefined);
+    throw error;
+  } finally {
+    await fs.rm(tempDirectory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 export async function removeInstalledMod(profileDirectory: string, projectId: string): Promise<InstalledMod[]> {
   const modsDirectory = path.join(profileDirectory, "mods");
   const installed = await readManifest(modsDirectory);
