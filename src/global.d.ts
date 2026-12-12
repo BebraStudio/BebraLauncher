@@ -17,6 +17,8 @@ declare global {
       searchModrinth: (input: { profileId: string; query: string }) => Promise<Array<{ projectId: string; slug: string; title: string; description: string; author: string; downloads: number; iconUrl?: string }>>;
       getInstalledMods: (input: { profileId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
       getModrinthVersions: (input: { profileId: string; projectId: string }) => Promise<Array<{ id: string; versionNumber: string; name: string; datePublished: string; versionType: string }>>;
+      checkModrinthUpdates: (input: { profileId: string }) => Promise<Array<{ projectId: string; title: string; currentVersion: string; latestVersion: string; latestVersionId: string }>>;
+      updateModrinthMod: (input: { profileId: string; projectId: string; versionId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
       installModrinthMod: (input: { profileId: string; projectId: string; versionId?: string }) => Promise<{ installed: Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>; added: number }>;
       removeModrinthMod: (input: { profileId: string; projectId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
       getRuntimeSettings: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
