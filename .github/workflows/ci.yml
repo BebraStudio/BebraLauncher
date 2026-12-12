@@ -2,7 +2,7 @@ name: BebraLauncher CI
 
 on:
   push:
-    branches: [main, feature/0.7.0-modpacks]
+    branches: [main, feature/0.7.0-modpacks, feature/0.8.0-skins]
   pull_request:
     branches: [main]
 
