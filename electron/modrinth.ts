@@ -76,7 +76,7 @@ export type ModrinthVersionOption = {
 export async function listModrinthVersions(projectId: string, gameVersion: string, loader: ModrinthLoader): Promise<ModrinthVersionOption[]> {
   if (!/^[a-zA-Z0-9]{8,64}$/.test(projectId)) throw new Error("Некорректный идентификатор проекта Modrinth.");
   const versions = await getCompatibleVersions(projectId, gameVersion, loader);
-  return versions.filter(version => Array.isArray(version.files) && version.files.some(file => /^.+\\.jar$/i.test(file.filename)))
+  return versions.filter(version => Array.isArray(version.files) && version.files.some(file => /^.+\.jar$/i.test(file.filename)))
     .map(version => ({
       id: version.id,
       versionNumber: version.version_number,
