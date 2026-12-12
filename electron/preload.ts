@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld("bebra", {
   updateModrinthMod: (input: { profileId: string; projectId: string; versionId: string }) => ipcRenderer.invoke("mods:modrinth-update", input),
   installModrinthMod: (input: { profileId: string; projectId: string; versionId?: string }) => ipcRenderer.invoke("mods:modrinth-install", input),
   removeModrinthMod: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-remove", input),
-  listSkins: () => ipcRenderer.invoke("skins:list"),
+  listSkins: () => ipcRenderer.invoke("skins:list"),\n  getActiveSkinId: () => ipcRenderer.invoke("skins:get-active"),\n  setActiveSkinId: (input: { id: string }) => ipcRenderer.invoke("skins:set-active", input),
   importSkin: () => ipcRenderer.invoke("skins:import"),
   updateSkinModel: (input: { id: string; model: "classic" | "slim" }) => ipcRenderer.invoke("skins:update-model", input),
   deleteSkin: (input: { id: string }) => ipcRenderer.invoke("skins:delete", input),
