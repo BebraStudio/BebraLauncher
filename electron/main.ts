@@ -803,10 +803,16 @@ ipcMain.handle("profiles:import-minecraft", async (event, input: { name: string;
     // rather than in the .minecraft root. Prefer profile-local data when present.
     const profileSource = path.join(source, "versions", selected.id);
     for (const folder of ["mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "saves", "screenshots", "kubejs", "scripts", "schematics", "journeymap", "local"]) {
+      // TLauncher may store data either in the .minecraft root or beside the
+      // selected version JSON. Merge both locations instead of choosing one:
+      // an empty profile-local folder must not hide real worlds in root/saves.
+      const rootFolder = path.join(source, folder);
       const localFolder = path.join(profileSource, folder);
-      const localStat = await fs.lstat(localFolder).catch(() => null);
-      const folderSource = localStat?.isDirectory() && !localStat.isSymbolicLink() ? localFolder : path.join(source, folder);
-      await copyDirectoryWithoutSymlinks(folderSource, path.join(directory, folder));
+      const destinationFolder = path.join(directory, folder);
+      await copyDirectoryWithoutSymlinks(rootFolder, destinationFolder);
+      if (path.resolve(localFolder) !== path.resolve(rootFolder)) {
+        await copyDirectoryWithoutSymlinks(localFolder, destinationFolder);
+      }
     }
     for (const file of ["options.txt", "optionsof.txt", "servers.dat", "servers.dat_old", "usercache.json"]) {
       const localFile = path.join(profileSource, file);
