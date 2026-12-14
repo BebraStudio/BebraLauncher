@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
 import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
-import { listSkins, importSkin, updateSkinModel, deleteSkin, getActiveSkinId, setActiveSkinId } from "./skins";
+import { listSkins, importSkin, updateSkinModel, deleteSkin, getActiveSkinId, setActiveSkinId, getActiveSkinForLaunch } from "./skins";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
@@ -246,6 +246,40 @@ async function getProfileById(profileId: string): Promise<GameProfile> {
   return profile;
 }
 
+async function syncActiveSkinToProfile(directory: string) {
+  const skinDirectory = path.join(directory, "config", "bebraskinmod");
+  await fs.mkdir(skinDirectory, { recursive: true });
+
+  const activeSkin = await getActiveSkinForLaunch();
+  const skinPath = path.join(skinDirectory, "skin.png");
+  const modelPath = path.join(skinDirectory, "model.txt");
+
+  if (!activeSkin) {
+    await Promise.all([
+      fs.rm(skinPath, { force: true }),
+      fs.rm(modelPath, { force: true })
+    ]);
+    writeLog("INFO", "Активный скин не выбран; файлы Bebra Skin Mod очищены.");
+    return;
+  }
+
+  const skinTemp = skinPath + ".tmp-" + randomUUID();
+  const modelTemp = modelPath + ".tmp-" + randomUUID();
+  try {
+    await fs.writeFile(skinTemp, activeSkin.bytes, { flag: "wx" });
+    await fs.writeFile(modelTemp, activeSkin.model + "\n", { encoding: "utf8", flag: "wx" });
+    await fs.rename(skinTemp, skinPath);
+    await fs.rename(modelTemp, modelPath);
+  } catch (error) {
+    await Promise.all([
+      fs.rm(skinTemp, { force: true }),
+      fs.rm(modelTemp, { force: true })
+    ]);
+    throw error;
+  }
+
+  writeLog("INFO", "Активный скин BebraLauncher синхронизирован с Bebra Skin Mod (модель: " + activeSkin.model + ").");
+}
 async function prepareProfileFolders(directory: string) {
   for (const folder of ["mods", "config", "resourcepacks", "shaderpacks", "saves", "screenshots"]) {
     await fs.mkdir(path.join(directory, folder), { recursive: true });
@@ -1160,6 +1194,7 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
         await normalizeInstalledVersionMetadata(profile, loaderProfileId);
       }
     }
+    await syncActiveSkinToProfile(root);
   } catch (error) {
     activeClient = null;
     activeProcess = null;
