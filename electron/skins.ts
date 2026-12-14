@@ -61,6 +61,17 @@ export async function getActiveSkinId(): Promise<string | null> {
   } catch { return null; }
 }
 
+export async function getActiveSkinForLaunch(): Promise<{ bytes: Buffer; model: SkinModel } | null> {
+  const id = await getActiveSkinId();
+  if (!id) return null;
+
+  const item = (await readManifest()).find(entry => entry.id === id);
+  if (!item) return null;
+
+  const bytes = await fs.readFile(path.join(skinDirectory(), `${id}.png`));
+  inspectPng(bytes);
+  return { bytes, model: item.model };
+}
 export async function setActiveSkinId(id: string): Promise<string> {
   if (!/^[a-f0-9-]{36}$/i.test(id)) throw new Error("Некорректный идентификатор скина.");
   if (!(await readManifest()).some(item => item.id === id)) throw new Error("Скин не найден.");
