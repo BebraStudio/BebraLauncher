@@ -529,7 +529,7 @@ export default function App() {
               <button className="secondary-button" disabled={loadingModProject} onClick={() => void openModProject(item.projectId, item.author)}>{loadingModProject ? "ОТКРЫВАЕМ…" : "ПОДРОБНЕЕ"}</button>
               <button className="secondary-button" disabled={loadingModVersions === item.projectId || Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void loadModVersions(item.projectId)}>{loadingModVersions === item.projectId ? "ЗАГРУЗКА…" : "ВЕРСИИ"}</button>
               <button className="primary-small" disabled={Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void installMod(item.projectId, selectedModVersions[item.projectId])}>{installingMod === item.projectId ? "СКАЧИВАЕМ…" : installedMods.some(mod => mod.projectId === item.projectId) ? "УСТАНОВЛЕН" : "УСТАНОВИТЬ"}</button>
-              {modVersions[item.projectId]?.length ? <select aria-label={`Версия мода ${item.title}`} value={selectedModVersions[item.projectId] || modVersions[item.projectId][0].id} onChange={e => setSelectedModVersions(current => ({ ...current, [item.projectId]: e.target.value }))}>
+              {modVersions[item.projectId]?.length ? <select className="mod-version-select" aria-label={`Версия мода ${item.title}`} value={selectedModVersions[item.projectId] || modVersions[item.projectId][0].id} onChange={e => setSelectedModVersions(current => ({ ...current, [item.projectId]: e.target.value }))}>
                 {modVersions[item.projectId].map(v => <option key={v.id} value={v.id}>{v.versionNumber} • {v.versionType}</option>)}
               </select> : null}
             </div>
