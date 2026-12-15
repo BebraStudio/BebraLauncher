@@ -205,3 +205,15 @@ html[data-theme="light"] .floating-tag{background:#fff;color:#38516f;border-colo
 html[data-theme="light"] .instance-tools select{background:#f7f9fc;border-color:#cbd7e6;color:#1b2b43}
 html[data-theme="light"] .tag{background:#e8f0fa;border-color:#cbd9ea;color:#315b89}
 html[data-theme="light"] .mod-update-toolbar span{color:#71839c}
+
+/* Modrinth version picker */
+.mod-result-actions{display:flex;flex-direction:column;align-items:stretch;gap:6px;width:142px;flex-shrink:0}
+.mod-result-actions>button{width:100%;justify-content:center}
+.mod-version-select{width:100%;min-width:0;appearance:none;-webkit-appearance:none;padding:10px 34px 10px 12px;border:1px solid #38577e;border-radius:9px;background-color:#0c1a30;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239bb6da' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;color:#eaf2ff;font-size:10px;font-weight:650;letter-spacing:.1px;cursor:pointer;outline:none;transition:border-color .18s ease,box-shadow .18s ease,background-color .18s ease}
+.mod-version-select:hover{border-color:#568bc9;background-color:#112440}
+.mod-version-select:focus{border-color:#4b9cff;box-shadow:0 0 0 3px #287ee929}
+.mod-version-select option{background:#101f35;color:#eaf2ff}
+@media(max-width:1050px){.mod-result-actions{width:min(100%,220px);margin-left:61px}.mod-result-actions>button{width:100%}}
+html[data-theme="light"] .mod-version-select{background-color:#f7f9fc;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23516b8d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");border-color:#cbd7e6;color:#1b2b43}
+html[data-theme="light"] .mod-version-select:hover{background-color:#edf4fc;border-color:#8daed4}
+html[data-theme="light"] .mod-version-select option{background:#fff;color:#1b2b43}
