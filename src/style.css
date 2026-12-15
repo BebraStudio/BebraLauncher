@@ -194,3 +194,14 @@ html[data-theme="light"] .skinmod-note{background:#f5f8fc;border-color:#dce5f0}
 html[data-theme="light"] .profile-list-tools{background:#fff;border-color:#dce5f0}
 html[data-theme="light"] .profile-list-tools input{background:#f7f9fc!important;border-color:#cbd7e6!important;color:#1b2b43!important}
 html[data-theme="light"] .profile-list-tools span{color:#71839c}
+
+html[data-theme="light"] .hero{background:linear-gradient(115deg,#eaf2ff 0%,#dfeafa 58%,#f7e9ec 100%);border-color:#d3dfef;box-shadow:0 16px 42px #35577b12}
+html[data-theme="light"] .hero-copy h2,html[data-theme="light"] .hero-copy h2 span{color:#1a3152}
+html[data-theme="light"] .hero-copy p,html[data-theme="light"] .hero-footer{color:#526985}
+html[data-theme="light"] .hero-glow{opacity:.18}
+html[data-theme="light"] .quick-card{background:#fff;border-color:#dce5f0;color:#1b2d48}
+html[data-theme="light"] .quick-card small{color:#71839c}
+html[data-theme="light"] .floating-tag{background:#fff;color:#38516f;border-color:#d3deeb}
+html[data-theme="light"] .instance-tools select{background:#f7f9fc;border-color:#cbd7e6;color:#1b2b43}
+html[data-theme="light"] .tag{background:#e8f0fa;border-color:#cbd9ea;color:#315b89}
+html[data-theme="light"] .mod-update-toolbar span{color:#71839c}
