@@ -13,6 +13,11 @@ const nav = [
   { id: "settings" as const, label: "Настройки", icon: Settings }
 ];
 
+function supportsBebraSkinMod(version: string) {
+  const match = version.match(/(?:neoforge[-_])?(\d+)\.(\d+)\.(\d+)/i);
+  return Boolean(match && Number(match[1]) === 21 && Number(match[2]) === 1 && Number(match[3]) >= 268);
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [theme, setTheme] = useState<"dark" | "light">(() => localStorage.getItem("bebra-theme") === "light" ? "light" : "dark");
@@ -188,7 +193,7 @@ export default function App() {
 
     const neoForgeVersion = selected.loaderVersion || selected.loaderProfileId || "";
     const skinModCompatible = selected.version === "1.21.1" &&
-      (selected.loader === "vanilla" || selected.loader === "neoforge" && /^neoforge[-_]?21\.1\.|^21\.1\./i.test(neoForgeVersion));
+      (selected.loader === "vanilla" || selected.loader === "neoforge" && supportsBebraSkinMod(neoForgeVersion));
     if (skinModCompatible) {
       try {
         const installed = selected.loader === "neoforge"
