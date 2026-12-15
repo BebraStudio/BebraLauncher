@@ -512,7 +512,7 @@ export default function App() {
           <div className="eyebrow">BEBRA STUDIO • НЕОБЯЗАТЕЛЬНЫЙ МОД</div>
           <h2 id="skinmod-title">Установить Bebra Skin Mod?</h2>
           <p>Мод позволяет отображать выбранный в Bebra Launcher скин в Minecraft. Установка полностью необязательна — ты можешь продолжить игру без него.</p>
-          {skinModPrompt.loader === "vanilla" && <div className="skinmod-note">Для этой сборки потребуется NeoForge 21.1.268 и Bebra Skin Mod. Если выбрана стандартная папка Minecraft, лаунчер создаст отдельную сборку и не изменит исходную папку.</div>}
+          {skinModPrompt.loader === "vanilla" && <div className="skinmod-note">Для этой сборки потребуется NeoForge 21.1.268 и Bebra Skin Mod. Если выбрана стандартная папка Minecraft, лаунчер создаст отдельную сборку. Исходная папка и её миры останутся нетронутыми; миры автоматически не копируются.</div>}
           {skinModPrompt.loader === "neoforge" && <div className="skinmod-note">Подходящая сборка NeoForge уже найдена. Лаунчер скачает мод в её папку mods.</div>}
           <div className="skinmod-actions">
             <button className="secondary-button" disabled={installingSkinMod} onClick={() => void declineSkinMod()}>Продолжить без мода</button>
