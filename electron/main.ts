@@ -1119,7 +1119,7 @@ ipcMain.handle("profiles:install-loader", async (event, input: { profileId: stri
 async function isBebraSkinModInstalled(directory: string): Promise<boolean> {
   const modsDirectory = path.join(directory, "mods");
   const entries = await fs.readdir(modsDirectory, { withFileTypes: true }).catch(() => []);
-  return entries.some(entry => entry.isFile() && /^bebraskinmod-[\\w.-]+\\.jar$/i.test(entry.name));
+  return entries.some(entry => entry.isFile() && /^bebraskinmod-[\w.-]+\.jar$/i.test(entry.name));
 }
 
 ipcMain.handle("skins:bebra-mod-installed", async (event, input: { profileId: string }) => {
@@ -1141,7 +1141,7 @@ ipcMain.handle("skins:install-bebra-mod", async (event, input: { profileId: stri
   const versions = await scanImportVersions(profile.directory);
   const loaderInfo = versions.find(item => item.loader === "neoforge" && item.gameVersion === "1.21.1");
   const detectedLoaderVersion = loaderInfo?.loaderVersion || profile.loaderVersion || "";
-  if (!/^21\\.1\\./.test(detectedLoaderVersion)) {
+  if (!/^21\.1\./.test(detectedLoaderVersion)) {
     throw new Error("Для Bebra Skin Mod требуется NeoForge 21.1.x. Переустанови совместимую версию загрузчика.");
   }
 
@@ -1155,7 +1155,7 @@ ipcMain.handle("skins:install-bebra-mod", async (event, input: { profileId: stri
     assets?: Array<{ name?: string; size?: number; digest?: string; browser_download_url?: string }>;
   };
   const tag = String(release.tag_name || "");
-  if (!/^v?\\d+\\.\\d+\\.\\d+$/.test(tag)) throw new Error("GitHub вернул некорректную версию Bebra Skin Mod.");
+  if (!/^v?\d+\.\d+\.\d+$/.test(tag)) throw new Error("GitHub вернул некорректную версию Bebra Skin Mod.");
   const releaseVersion = tag.replace(/^v/, "");
   const expectedName = `bebraskinmod-${releaseVersion}.jar`;
   const asset = release.assets?.find(item => item.name === expectedName);
@@ -1189,7 +1189,7 @@ ipcMain.handle("skins:install-bebra-mod", async (event, input: { profileId: stri
   try {
     const entries = await fs.readdir(modsDirectory, { withFileTypes: true });
     for (const entry of entries) {
-      if (entry.isFile() && /^bebraskinmod-[\\w.-]+\\.jar$/i.test(entry.name) && entry.name !== expectedName) {
+      if (entry.isFile() && /^bebraskinmod-[\w.-]+\.jar$/i.test(entry.name) && entry.name !== expectedName) {
         await fs.rm(path.join(modsDirectory, entry.name), { force: true });
       }
     }
