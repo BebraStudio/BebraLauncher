@@ -223,18 +223,21 @@ html[data-theme="light"] .mod-version-select option{background:#fff;color:#1b2b4
 .shlepa-minecart{
   position:absolute;
   z-index:1;
-  width:270px;
-  height:270px;
+  width:250px;
+  height:250px;
   object-fit:contain;
-  left:34px;
-  top:38px;
+  left:8px;
+  top:24px;
+  transform:rotate(-9deg);
+  transform-origin:center;
   filter:drop-shadow(0 18px 24px #06152caa) drop-shadow(0 0 22px #347fdf55);
   pointer-events:none;
 }
+.floating-tag{z-index:2}
 @media(max-width:1100px){
-  .shlepa-minecart{width:245px;height:245px;left:40px;top:50px}
+  .shlepa-minecart{width:230px;height:230px;left:16px;top:34px}
 }
 @media(max-width:760px){
   .hero-art{right:-64px;opacity:.48}
-  .shlepa-minecart{width:220px;height:220px;left:58px;top:62px}
+  .shlepa-minecart{width:205px;height:205px;left:26px;top:46px}
 }
