@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld("bebra", {
   importSkin: () => ipcRenderer.invoke("skins:import"),
   updateSkinModel: (input: { id: string; model: "classic" | "slim" }) => ipcRenderer.invoke("skins:update-model", input),
   deleteSkin: (input: { id: string }) => ipcRenderer.invoke("skins:delete", input),
+  hasBebraSkinMod: (input: { profileId: string }) => ipcRenderer.invoke("skins:bebra-mod-installed", input),
+  installBebraSkinMod: (input: { profileId: string }) => ipcRenderer.invoke("skins:install-bebra-mod", input),
   getRuntimeSettings: () => ipcRenderer.invoke("launcher:get-runtime-settings"),
   saveRuntimeSettings: (input: { minRam: number; maxRam: number }) => ipcRenderer.invoke("launcher:save-runtime-settings", input),
   chooseJava: () => ipcRenderer.invoke("launcher:choose-java"),
