@@ -520,7 +520,7 @@ export default function App() {
           </div>
         </section>
       </div>}
-      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 0.7.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
+      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 0.8.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
     </main>
   </div>;
 }
