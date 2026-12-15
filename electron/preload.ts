@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("bebra", {
   appName: "BebraLauncher",
-  version: "0.7.0",
+  version: "0.9.0",
   getProfiles: () => ipcRenderer.invoke("profiles:list"),
   createProfile: (input: { name: string; version: string }) => ipcRenderer.invoke("profiles:create", input),
   chooseImportSource: () => ipcRenderer.invoke("profiles:choose-import-source"),
@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("bebra", {
   openProfileFolder: (input: { id: string }) => ipcRenderer.invoke("profiles:open-folder", input),
   openProfileMods: (input: { id: string }) => ipcRenderer.invoke("profiles:open-mods", input),
   searchModrinth: (input: { profileId: string; query: string }) => ipcRenderer.invoke("mods:modrinth-search", input),
+  getModrinthProject: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-project", input),
   getInstalledMods: (input: { profileId: string }) => ipcRenderer.invoke("mods:modrinth-installed", input),
   getModrinthVersions: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-versions", input),
   checkModrinthUpdates: (input: { profileId: string }) => ipcRenderer.invoke("mods:modrinth-check-updates", input),
