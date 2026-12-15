@@ -225,6 +225,9 @@ export default function App() {
           }
           const created = await window.bebra.createProfile({ name: newName, version: installTarget.version });
           setProfiles(current => [...current, created]);
+          setProfile(created.id);
+          setVersion(created.version);
+          setSkinModPrompt(created);
           installTarget = created;
         }
         setNotice("Устанавливаем NeoForge 21.1.268…");
@@ -236,6 +239,7 @@ export default function App() {
         setProfiles(current => current.map(item => item.id === updated.id ? updated : item));
         setProfile(updated.id);
         setVersion(updated.version);
+        setSkinModPrompt(updated);
         installTarget = updated;
       }
 
