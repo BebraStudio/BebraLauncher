@@ -97,3 +97,14 @@ nav{display:grid;gap:6px}.nav-item{height:44px;border:0;background:transparent;b
 .skin-connect-card .tag{flex-shrink:0}
 .skin-message{margin-top:12px;color:#8ea6c7;font-size:10px}
 @media(max-width:850px){.skin-layout{grid-template-columns:1fr}.skin-connect-card{align-items:flex-start;flex-wrap:wrap}.skin-connect-card .tag{margin-left:51px}}
+
+
+/* Optional Bebra Skin Mod consent dialog */
+.skinmod-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:rgba(3,7,15,.78);backdrop-filter:blur(8px)}
+.skinmod-dialog{width:min(540px,100%);padding:30px;border:1px solid #29466f;border-radius:18px;background:linear-gradient(145deg,#111f36,#0c1424 72%);box-shadow:0 24px 90px #0009}
+.skinmod-dialog h2{margin:12px 0 10px;font-size:23px;letter-spacing:-.6px;color:#f3f7ff}
+.skinmod-dialog p{margin:0;color:#aebed5;font-size:13px;line-height:1.7}
+.skinmod-note{margin-top:16px;padding:12px 14px;border:1px solid #263d5d;border-radius:11px;background:#0b172a;color:#c1d1e8;font-size:12px;line-height:1.65}
+.skinmod-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:23px}
+.skinmod-actions button{min-height:40px}
+@media(max-width:700px){.skinmod-dialog{padding:22px}.skinmod-actions{flex-direction:column-reverse}.skinmod-actions button{width:100%}}
