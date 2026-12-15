@@ -13,6 +13,16 @@ const nav = [
   { id: "settings" as const, label: "Настройки", icon: Settings }
 ];
 
+function formatMinecraftProgressType(type: string) {
+  const value = String(type || "").toLowerCase();
+  if (value.includes("asset")) return "Игровые ресурсы";
+  if (value.includes("native")) return "Нативные библиотеки";
+  if (value.includes("class") || value.includes("librar")) return "Библиотеки Minecraft";
+  if (value.includes("version")) return "Файлы версии";
+  if (value.includes("forge") || value.includes("fabric") || value.includes("neoforge")) return "Компоненты загрузчика";
+  return type || "Загрузка файлов";
+}
+
 function supportsBebraSkinMod(version: string) {
   const match = version.match(/(?:neoforge[-_])?(\d+)\.(\d+)\.(\d+)/i);
   return Boolean(match && Number(match[1]) === 21 && Number(match[2]) === 1 && Number(match[3]) >= 268);
@@ -94,8 +104,8 @@ export default function App() {
     });
     const offLog = window.bebra.onLog(value => setRecentLogs(current => [...current.slice(-99), value]));
     const offProgress = window.bebra.onProgress(value => {
-      if (value.total > 0) { const percent = Math.max(0, Math.min(100, Math.round(value.task / value.total * 100))); setProgressPercent(percent); setProgress(`${value.type}: ${percent}%`); }
-      else { setProgressPercent(null); setProgress(value.type); }
+      if (value.total > 0) { const percent = Math.max(0, Math.min(100, Math.round(value.task / value.total * 100))); setProgressPercent(percent); setProgress(`${formatMinecraftProgressType(value.type)}: ${percent}%`); }
+      else { setProgressPercent(null); setProgress(formatMinecraftProgressType(value.type)); }
     });
     void refreshVersions();
     void loadRuntimeSettings();
