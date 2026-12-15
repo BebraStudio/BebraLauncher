@@ -4,7 +4,7 @@ import os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 
 const API = "https://api.modrinth.com/v2";
-const USER_AGENT = "BebraLauncher/0.9.0 (https://github.com/BebraStudio/BebraLauncher)";
+const USER_AGENT = "BebraLauncher/1.0.0 (https://github.com/BebraStudio/BebraLauncher)";
 const MANIFEST = ".bebra-mods.json";
 
 export type ModrinthLoader = "fabric" | "forge" | "neoforge";
