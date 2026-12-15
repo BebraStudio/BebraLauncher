@@ -4,7 +4,7 @@ import os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 
 const API = "https://api.modrinth.com/v2";
-const USER_AGENT = "BebraLauncher/0.7.0 (https://github.com/BebraStudio/BebraLauncher)";
+const USER_AGENT = "BebraLauncher/0.9.0 (https://github.com/BebraStudio/BebraLauncher)";
 const MANIFEST = ".bebra-mods.json";
 
 export type ModrinthLoader = "fabric" | "forge" | "neoforge";
@@ -16,6 +16,30 @@ export type ModrinthHit = {
   author: string;
   downloads: number;
   iconUrl?: string;
+};
+
+export type ModrinthProjectDetails = {
+  projectId: string;
+  slug: string;
+  title: string;
+  description: string;
+  body: string;
+  author: string;
+  downloads: number;
+  followers: number;
+  iconUrl?: string;
+  gallery: Array<{ url: string; title?: string; description?: string }>;
+  categories: string[];
+  gameVersions: string[];
+  loaders: string[];
+  license?: string;
+  sourceUrl?: string;
+  issuesUrl?: string;
+  wikiUrl?: string;
+  clientSide?: string;
+  serverSide?: string;
+  publishedAt?: string;
+  updatedAt?: string;
 };
 
 export type InstalledMod = {
@@ -54,6 +78,43 @@ export async function searchModrinth(query: string, gameVersion: string, loader:
     downloads: Number(hit.downloads || 0),
     ...(typeof hit.icon_url === "string" && /^https:\/\//i.test(hit.icon_url) ? { iconUrl: hit.icon_url } : {})
   })).filter(hit => /^[a-zA-Z0-9]{8,64}$/.test(hit.projectId));
+}
+
+export async function getModrinthProjectDetails(projectId: string): Promise<ModrinthProjectDetails> {
+  if (!/^[a-zA-Z0-9]{8,64}$/.test(projectId)) throw new Error("Некорректный идентификатор проекта Modrinth.");
+  const project = await api<any>(`${API}/project/${encodeURIComponent(projectId)}`);
+  const safeUrl = (value: unknown) => {
+    if (typeof value !== "string") return undefined;
+    try { const url = new URL(value); return url.protocol === "https:" ? url.toString() : undefined; }
+    catch { return undefined; }
+  };
+  const gallery = Array.isArray(project.gallery) ? project.gallery.slice(0, 12).flatMap((item: any) => {
+    const url = safeUrl(item?.url);
+    return url ? [{ url, ...(typeof item.title === "string" ? { title: item.title.slice(0, 160) } : {}), ...(typeof item.description === "string" ? { description: item.description.slice(0, 500) } : {}) }] : [];
+  }) : [];
+  return {
+    projectId: String(project.id),
+    slug: String(project.slug || ""),
+    title: String(project.title || "Без названия"),
+    description: String(project.description || ""),
+    body: typeof project.body === "string" ? project.body.slice(0, 100_000) : "",
+    author: String(project.team || "Неизвестная команда"),
+    downloads: Number(project.downloads || 0),
+    followers: Number(project.followers || 0),
+    ...(safeUrl(project.icon_url) ? { iconUrl: safeUrl(project.icon_url) } : {}),
+    gallery,
+    categories: Array.isArray(project.categories) ? project.categories.filter((x: unknown) => typeof x === "string").slice(0, 30) : [],
+    gameVersions: Array.isArray(project.game_versions) ? project.game_versions.filter((x: unknown) => typeof x === "string").slice(0, 100) : [],
+    loaders: Array.isArray(project.loaders) ? project.loaders.filter((x: unknown) => typeof x === "string").slice(0, 20) : [],
+    ...(typeof project.license?.id === "string" ? { license: project.license.id } : {}),
+    ...(safeUrl(project.source_url) ? { sourceUrl: safeUrl(project.source_url) } : {}),
+    ...(safeUrl(project.issues_url) ? { issuesUrl: safeUrl(project.issues_url) } : {}),
+    ...(safeUrl(project.wiki_url) ? { wikiUrl: safeUrl(project.wiki_url) } : {}),
+    ...(typeof project.client_side === "string" ? { clientSide: project.client_side } : {}),
+    ...(typeof project.server_side === "string" ? { serverSide: project.server_side } : {}),
+    ...(typeof project.published === "string" ? { publishedAt: project.published } : {}),
+    ...(typeof project.updated === "string" ? { updatedAt: project.updated } : {})
+  };
 }
 
 type ModrinthFile = { url: string; filename: string; primary?: boolean; hashes?: { sha1?: string; sha512?: string } };
