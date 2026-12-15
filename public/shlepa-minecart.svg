@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 460" fill="none">
+<defs>
+ <linearGradient id="fur" x1="180" y1="95" x2="390" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#F3F5F8"/><stop offset=".55" stop-color="#BFC9D5"/><stop offset="1" stop-color="#7D8DA2"/></linearGradient>
+ <linearGradient id="shade" x1="220" y1="210" x2="390" y2="340" gradientUnits="userSpaceOnUse"><stop stop-color="#DCE4EC"/><stop offset="1" stop-color="#8797AA"/></linearGradient>
+ <linearGradient id="cart" x1="150" y1="315" x2="445" y2="405" gradientUnits="userSpaceOnUse"><stop stop-color="#398BEA"/><stop offset=".52" stop-color="#1D5EAD"/><stop offset="1" stop-color="#D94359"/></linearGradient>
+ <linearGradient id="rim" x1="180" y1="310" x2="420" y2="360" gradientUnits="userSpaceOnUse"><stop stop-color="#8CC5FF"/><stop offset="1" stop-color="#FF8995"/></linearGradient>
+ <filter id="glow" x="60" y="20" width="490" height="430" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<ellipse cx="300" cy="370" rx="190" ry="45" fill="#287DEB" opacity=".22" filter="url(#glow)"/>
+<!-- tail -->
+<path d="M354 266c65-5 82 30 55 58-17 18-48 9-49-8-1-10 11-16 20-10" stroke="#AAB7C6" stroke-width="30" stroke-linecap="round"/>
+<!-- body -->
+<path d="M194 245c0-61 44-105 108-105s116 48 116 115v69H194v-79Z" fill="url(#fur)" stroke="#F4F7FB" stroke-width="5"/>
+<path d="M253 226c17-18 37-27 57-27 27 0 52 14 68 37v88H232v-55c0-17 7-32 21-43Z" fill="url(#shade)" opacity=".9"/>
+<!-- head -->
+<path d="M184 157 188 75l69 44c30-10 62-9 91 2l66-47 3 88c15 19 23 42 20 68-6 57-55 95-129 95-75 0-126-39-132-96-3-27 1-51 8-72Z" fill="url(#fur)" stroke="#F7FAFD" stroke-width="6" stroke-linejoin="round"/>
+<!-- ears -->
+<path d="m203 125-7-34 43 28M385 119l42-29-4 43" stroke="#8797AA" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="m207 115-2-12 20 13m163-1 20-14-2 17" fill="#D98F9D"/>
+<!-- face -->
+<ellipse cx="255" cy="208" rx="11" ry="15" fill="#25364D"/>
+<ellipse cx="366" cy="208" rx="11" ry="15" fill="#25364D"/>
+<circle cx="259" cy="203" r="3.5" fill="white"/><circle cx="370" cy="203" r="3.5" fill="white"/>
+<path d="M296 231q13-12 26 0-13 15-26 0Z" fill="#D8798B"/>
+<path d="M309 245q-9 13-20 4m20-4q9 13 20 4" stroke="#536579" stroke-width="4" stroke-linecap="round"/>
+<path d="M224 237 180 229m47 24-48 7m195-23 44-8m-47 24 48 7" stroke="#F7FAFD" stroke-width="3" stroke-linecap="round" opacity=".9"/>
+<!-- paws -->
+<path d="M223 295q-2 28 28 28h28v-38m56 0v38h29q29 0 27-28" fill="#E8EDF2" stroke="#9AA9B9" stroke-width="4"/>
+<!-- minecart body -->
+<path d="m144 313 311 0-31 85q-4 13-20 13H197q-17 0-23-15l-30-83Z" fill="url(#cart)" stroke="#A9D1FF" stroke-width="6" stroke-linejoin="round"/>
+<path d="m151 322 297 0" stroke="url(#rim)" stroke-width="12" stroke-linecap="round"/>
+<path d="m177 341 255 0" stroke="#FFFFFF" stroke-opacity=".2" stroke-width="4"/>
+<path d="m195 400 226 0" stroke="#07182E" stroke-opacity=".35" stroke-width="7" stroke-linecap="round"/>
+<!-- wheels -->
+<circle cx="211" cy="416" r="22" fill="#101F35" stroke="#8DBFFF" stroke-width="7"/><circle cx="211" cy="416" r="7" fill="#DDEBFA"/>
+<circle cx="386" cy="416" r="22" fill="#101F35" stroke="#FF8793" stroke-width="7"/><circle cx="386" cy="416" r="7" fill="#FCE7EA"/>
+</svg>
