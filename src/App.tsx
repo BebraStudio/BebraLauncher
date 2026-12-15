@@ -382,10 +382,10 @@ export default function App() {
     finally { setUpdatingMod(""); }
   }
 
-  async function openModProject(projectId: string) {
+  async function openModProject(projectId: string, fallbackAuthor?: string) {
     if (!profile) return;
     setLoadingModProject(true); setSelectedModProject(null);
-    try { setSelectedModProject(await window.bebra.getModrinthProject({ profileId: profile, projectId })); }
+    try { const details = await window.bebra.getModrinthProject({ profileId: profile, projectId }); setSelectedModProject({ ...details, author: fallbackAuthor || details.author }); }
     catch (error) { setNotice(`Не удалось открыть страницу проекта Modrinth: ${String(error)}`); }
     finally { setLoadingModProject(false); }
   }
@@ -504,8 +504,8 @@ export default function App() {
             <div><h3>{selectedModProject.title}</h3><p>{selectedModProject.description}</p><small>Автор / команда: {selectedModProject.author}</small></div>
             <button className="primary-small" disabled={Boolean(installingMod) || installedMods.some(mod => mod.projectId === selectedModProject.projectId)} onClick={() => void installMod(selectedModProject.projectId, selectedModVersions[selectedModProject.projectId])}>{installedMods.some(mod => mod.projectId === selectedModProject.projectId) ? "УСТАНОВЛЕН" : "УСТАНОВИТЬ"}</button>
           </div>
-          <div className="mod-project-stats"><span><b>{selectedModProject.downloads.toLocaleString("ru-RU")}</b> загрузок</span><span><b>{selectedModProject.followers.toLocaleString("ru-RU")}</b> подписчиков</span><span><b>{selectedModProject.license || "Не указана"}</b> лицензия</span></div>
-          <div className="mod-project-tags">{selectedModProject.loaders.map(item => <span key={item}>{item}</span>)}{selectedModProject.gameVersions.slice(0, 18).map(item => <span key={item}>{item}</span>)}</div>
+          <div className="mod-project-stats"><span><b>{selectedModProject.downloads.toLocaleString("ru-RU")}</b> загрузок</span><span><b>{selectedModProject.followers.toLocaleString("ru-RU")}</b> подписчиков</span><span><b>{selectedModProject.license || "Не указана"}</b> лицензия</span><span><b>{selectedModProject.clientSide || "unknown"} / {selectedModProject.serverSide || "unknown"}</b> клиент / сервер</span></div>
+          <div className="mod-project-tags">{selectedModProject.loaders.map(item => <span key={item}>{item}</span>)}{selectedModProject.categories.map(item => <span key={item}>{item}</span>)}{selectedModProject.gameVersions.slice(0, 18).map(item => <span key={item}>{item}</span>)}</div>
           {selectedModProject.gallery.length > 0 && <><h4>Скриншоты и галерея</h4><div className="mod-gallery">{selectedModProject.gallery.map((image, index) => <a key={image.url} href={image.url} target="_blank" rel="noreferrer"><img src={image.url} alt={image.title || ("Скриншот " + (index + 1))}/>{image.title && <small>{image.title}</small>}</a>)}</div></>}
           <h4>Описание проекта</h4><div className="mod-project-body">{selectedModProject.body ? selectedModProject.body.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph.replace(/^#+\s*/, "").replace(/\*\*/g, "").replace(/\*/g, "").slice(0, 1800)}</p>) : <p>Автор не добавил подробное описание.</p>}</div>
           <div className="mod-project-links">{selectedModProject.sourceUrl && <a href={selectedModProject.sourceUrl} target="_blank" rel="noreferrer">Исходный код <ExternalLink size={12}/></a>}{selectedModProject.wikiUrl && <a href={selectedModProject.wikiUrl} target="_blank" rel="noreferrer">Wiki <ExternalLink size={12}/></a>}{selectedModProject.issuesUrl && <a href={selectedModProject.issuesUrl} target="_blank" rel="noreferrer">Сообщить об ошибке <ExternalLink size={12}/></a>}</div>
@@ -516,7 +516,7 @@ export default function App() {
             {item.iconUrl ? <img src={item.iconUrl} alt="" /> : <div className="mod-placeholder"><Package size={22}/></div>}
             <div className="mod-result-copy"><b>{item.title}</b><small>Автор: {item.author} • Загрузок: {item.downloads.toLocaleString("ru-RU")}</small><p>{item.description}</p></div>
             <div className="mod-result-actions">
-              <button className="secondary-button" disabled={loadingModProject} onClick={() => void openModProject(item.projectId)}>{loadingModProject ? "ОТКРЫВАЕМ…" : "ПОДРОБНЕЕ"}</button>
+              <button className="secondary-button" disabled={loadingModProject} onClick={() => void openModProject(item.projectId, item.author)}>{loadingModProject ? "ОТКРЫВАЕМ…" : "ПОДРОБНЕЕ"}</button>
               <button className="secondary-button" disabled={loadingModVersions === item.projectId || Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void loadModVersions(item.projectId)}>{loadingModVersions === item.projectId ? "ЗАГРУЗКА…" : "ВЕРСИИ"}</button>
               <button className="primary-small" disabled={Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void installMod(item.projectId, selectedModVersions[item.projectId])}>{installingMod === item.projectId ? "СКАЧИВАЕМ…" : installedMods.some(mod => mod.projectId === item.projectId) ? "УСТАНОВЛЕН" : "УСТАНОВИТЬ"}</button>
               {modVersions[item.projectId]?.length ? <select aria-label={`Версия мода ${item.title}`} value={selectedModVersions[item.projectId] || modVersions[item.projectId][0].id} onChange={e => setSelectedModVersions(current => ({ ...current, [item.projectId]: e.target.value }))}>
