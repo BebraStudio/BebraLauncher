@@ -110,7 +110,7 @@ nav{display:grid;gap:6px}.nav-item{height:44px;border:0;background:transparent;b
 @media(max-width:700px){.skinmod-dialog{padding:22px}.skinmod-actions{flex-direction:column-reverse}.skinmod-actions button{width:100%}}
 
 
-/* BebraLauncher 0.9.0: theme system, project pages and launch feedback */
+/* BebraLauncher 1.0.0: theme system, project pages and launch feedback */
 .launch-progress-track{position:absolute;left:14px;right:14px;bottom:5px;height:3px;overflow:hidden;border-radius:9px;background:#263b58}
 .launch-progress-fill{height:100%;border-radius:9px;background:linear-gradient(90deg,#247de5,#e34555);transition:width .25s ease}
 .launch-status{position:relative;padding-bottom:18px}
@@ -219,7 +219,7 @@ html[data-theme="light"] .mod-version-select:hover{background-color:#edf4fc;bord
 html[data-theme="light"] .mod-version-select option{background:#fff;color:#1b2b43}
 
 
-/* BebraLauncher 0.9.0 — Shlepa replaces the central crystal */
+/* BebraLauncher 1.0.0 — Shlepa replaces the central crystal */
 .shlepa-minecart{
   position:absolute;
   z-index:1;
