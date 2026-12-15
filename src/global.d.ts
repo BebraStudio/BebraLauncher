@@ -27,6 +27,8 @@ declare global {
       importSkin: () => Promise<{ id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string } | null>;
       updateSkinModel: (input: { id: string; model: "classic" | "slim" }) => Promise<Array<{ id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string }>>;
       deleteSkin: (input: { id: string }) => Promise<Array<{ id: string; name: string; model: "classic" | "slim"; width: number; height: number; createdAt: string; dataUrl: string }>>;
+      hasBebraSkinMod: (input: { profileId: string }) => Promise<boolean>;
+      installBebraSkinMod: (input: { profileId: string }) => Promise<{ installed: boolean; version: string; fileName: string }>;
       getRuntimeSettings: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
       saveRuntimeSettings: (input: { minRam: number; maxRam: number }) => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
       chooseJava: () => Promise<{ javaPath: string; javaVersion: string; minRam: number; maxRam: number; totalRam: number }>;
