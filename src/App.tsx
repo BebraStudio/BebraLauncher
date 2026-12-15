@@ -181,7 +181,7 @@ export default function App() {
 
     const neoForgeVersion = selected.loaderVersion || selected.loaderProfileId || "";
     const skinModCompatible = selected.version === "1.21.1" &&
-      (selected.loader === "vanilla" || selected.loader === "neoforge" && /^neoforge[-_]?21\\.1\\.|^21\\.1\\./i.test(neoForgeVersion));
+      (selected.loader === "vanilla" || selected.loader === "neoforge" && /^neoforge[-_]?21\.1\.|^21\.1\./i.test(neoForgeVersion));
     if (skinModCompatible) {
       try {
         const installed = selected.loader === "neoforge"
