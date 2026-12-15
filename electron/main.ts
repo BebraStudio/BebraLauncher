@@ -5,9 +5,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
+import { searchModrinth, getModrinthProjectDetails, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
+import { listSkins, importSkin, updateSkinModel, deleteSkin, getActiveSkinId, setActiveSkinId, getActiveSkinForLaunch } from "./skins";
 
 let mainWindow: BrowserWindow | null = null;
 let activeClient: InstanceType<typeof Client> | null = null;
@@ -244,6 +246,40 @@ async function getProfileById(profileId: string): Promise<GameProfile> {
   return profile;
 }
 
+async function syncActiveSkinToProfile(directory: string) {
+  const skinDirectory = path.join(directory, "config", "bebraskinmod");
+  await fs.mkdir(skinDirectory, { recursive: true });
+
+  const activeSkin = await getActiveSkinForLaunch();
+  const skinPath = path.join(skinDirectory, "skin.png");
+  const modelPath = path.join(skinDirectory, "model.txt");
+
+  if (!activeSkin) {
+    await Promise.all([
+      fs.rm(skinPath, { force: true }),
+      fs.rm(modelPath, { force: true })
+    ]);
+    writeLog("INFO", "Активный скин не выбран; файлы Bebra Skin Mod очищены.");
+    return;
+  }
+
+  const skinTemp = skinPath + ".tmp-" + randomUUID();
+  const modelTemp = modelPath + ".tmp-" + randomUUID();
+  try {
+    await fs.writeFile(skinTemp, activeSkin.bytes, { flag: "wx" });
+    await fs.writeFile(modelTemp, activeSkin.model + "\n", { encoding: "utf8", flag: "wx" });
+    await fs.rename(skinTemp, skinPath);
+    await fs.rename(modelTemp, modelPath);
+  } catch (error) {
+    await Promise.all([
+      fs.rm(skinTemp, { force: true }),
+      fs.rm(modelTemp, { force: true })
+    ]);
+    throw error;
+  }
+
+  writeLog("INFO", "Активный скин BebraLauncher синхронизирован с Bebra Skin Mod (модель: " + activeSkin.model + ").");
+}
 async function prepareProfileFolders(directory: string) {
   for (const folder of ["mods", "config", "resourcepacks", "shaderpacks", "saves", "screenshots"]) {
     await fs.mkdir(path.join(directory, folder), { recursive: true });
@@ -400,15 +436,194 @@ async function resolveInstalledLoaderProfile(profile: GameProfile): Promise<stri
   return (exact || matches[0]).id;
 }
 
+
+function isJvmRuleAllowed(rules: unknown): boolean {
+  if (!Array.isArray(rules) || rules.length === 0) return true;
+  let allowed = false;
+  for (const rule of rules) {
+    if (!rule || typeof rule !== "object") continue;
+    const item = rule as { action?: string; os?: { name?: string; arch?: string; version?: string } };
+    const osRule = item.os;
+    if (osRule?.name) {
+      const currentOs = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "osx" : "linux";
+      if (osRule.name !== currentOs) continue;
+    }
+    if (osRule?.arch) {
+      const currentArch = process.arch === "x64" ? "x86_64" : process.arch === "ia32" ? "x86" : process.arch;
+      if (!new RegExp(osRule.arch).test(currentArch)) continue;
+    }
+    if (osRule?.version) {
+      const release = os.release();
+      try { if (!new RegExp(osRule.version).test(release)) continue; }
+      catch { continue; }
+    }
+    if (item.action === "allow") allowed = true;
+    else if (item.action === "disallow") allowed = false;
+  }
+  return allowed;
+}
+
+function flattenJvmArguments(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(flattenJvmArguments);
+  if (value && typeof value === "object") {
+    const item = value as { value?: unknown; values?: unknown; rules?: unknown };
+    if (!isJvmRuleAllowed(item.rules)) return [];
+    return flattenJvmArguments(item.value ?? item.values);
+  }
+  return [];
+}
+
+/**
+ * MCLC 3.18.1 only understands argument objects with "value", and treats
+ * even an empty "rules: []" array as a feature-gated argument. TLauncher
+ * exports modern metadata using "values" plus empty rules, so MCLC silently
+ * drops required NeoForge flags such as --launchTarget. Normalize the
+ * imported metadata to plain, already-filtered game arguments.
+ */
+function normalizeMclcGameArguments(metadata: any): { metadata: any; changed: boolean; added: number } {
+  const gameArguments = metadata?.arguments?.game;
+  if (!Array.isArray(gameArguments)) return { metadata, changed: false, added: 0 };
+
+  const normalized: string[] = [];
+  let changed = false;
+  let added = 0;
+
+  for (const entry of gameArguments) {
+    if (typeof entry === "string") {
+      normalized.push(entry);
+      continue;
+    }
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      changed = true;
+      continue;
+    }
+
+    const rawValue = entry.value ?? entry.values;
+    if (rawValue === undefined) {
+      changed = true;
+      continue;
+    }
+
+    const rules = Array.isArray(entry.rules) ? entry.rules : [];
+    const hasFeatureRules = rules.some((rule: any) =>
+      rule && typeof rule === "object" && rule.features &&
+      typeof rule.features === "object" && Object.keys(rule.features).length > 0
+    );
+    if (hasFeatureRules || (rules.length > 0 && !isJvmRuleAllowed(rules))) {
+      changed = true;
+      continue;
+    }
+
+    const values = flattenArgumentValues(rawValue);
+    normalized.push(...values);
+    added += values.length;
+    changed = true;
+  }
+
+  if (!changed) return { metadata, changed: false, added: 0 };
+  return {
+    metadata: { ...metadata, arguments: { ...metadata.arguments, game: normalized } },
+    changed: true,
+    added
+  };
+}
+
+async function normalizeInstalledVersionMetadata(profile: GameProfile, versionId: string) {
+  const metadataPath = path.join(profile.directory, "versions", versionId, `${versionId}.json`);
+  const raw = await fs.readFile(metadataPath, "utf8");
+  const metadata = JSON.parse(raw);
+  const normalized = normalizeMclcGameArguments(metadata);
+  if (!normalized.changed) return;
+  const temporary = `${metadataPath}.bebra-tmp`;
+  await fs.writeFile(temporary, JSON.stringify(normalized.metadata, null, 2) + "\n", "utf8");
+  await fs.rename(temporary, metadataPath);
+  writeLog("INFO", `Нормализованы игровые аргументы профиля ${versionId}: добавлено аргументов ${normalized.added}.`);
+}
+
+async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> {
+  const versionId = profile.loaderProfileId;
+  if (!versionId || !isSafeVersionFolderName(versionId)) {
+    throw new Error("Не найден идентификатор установленной NeoForge-сборки.");
+  }
+  const metadata = await readVersionMetadata(path.join(profile.directory, "versions", versionId), versionId);
+  if (!metadata || !Array.isArray(metadata.arguments?.jvm)) {
+    throw new Error("В метаданных NeoForge отсутствуют JVM-аргументы. Переустанови NeoForge в этой сборке.");
+  }
+
+  const raw = flattenJvmArguments(metadata.arguments.jvm);
+  const args: string[] = [];
+  let skipNext = false;
+  for (const original of raw) {
+    if (skipNext) { skipNext = false; continue; }
+    const value = original
+      .replaceAll("\${library_directory}", path.join(profile.directory, "libraries"))
+      .replaceAll("\${classpath_separator}", path.delimiter)
+      .replaceAll("\${game_directory}", profile.directory)
+      // MCLC 3.18.1 uses the instance root as its native directory for MC 1.19+.
+      .replaceAll("\${natives_directory}", profile.directory)
+      .replaceAll("\${launcher_name}", "BebraLauncher")
+      .replaceAll("\${launcher_version}", app.getVersion())
+      .replaceAll("\${version_name}", versionId);
+
+    if (["-cp", "-classpath", "--class-path"].includes(value)) {
+      skipNext = true;
+      continue;
+    }
+    if (/^(?:--class-path|--class-path=)/.test(value)) continue;
+    if (/^-Djava\.library\.path=/.test(value)) continue;
+    if (/^-Xm[sx]/.test(value)) continue;
+    if (/\$\{[^}]+\}/.test(value)) continue;
+    if (value.trim()) args.push(value);
+  }
+
+  const modulePathIndex = args.findIndex(value => value === "--module-path" || value === "-p" || value.startsWith("--module-path="));
+  if (modulePathIndex < 0) {
+    throw new Error("В метаданных NeoForge не найден путь к Java-модулям. Нужны полные метаданные установленной версии.");
+  }
+  const modulePathValue = args[modulePathIndex].startsWith("--module-path=")
+    ? args[modulePathIndex].slice("--module-path=".length)
+    : args[modulePathIndex + 1];
+  if (!modulePathValue) throw new Error("Метаданные NeoForge содержат пустой путь к Java-модулям.");
+
+  const moduleFiles = modulePathValue.split(path.delimiter).filter(Boolean);
+  const libraryRoot = path.resolve(profile.directory, "libraries");
+  for (const file of moduleFiles) {
+    if (!path.isAbsolute(file)) {
+      throw new Error("Метаданные NeoForge содержат некорректный путь к Java-модулю.");
+    }
+    const relative = path.relative(libraryRoot, path.resolve(file));
+    if (relative.startsWith("..") || path.isAbsolute(relative)) {
+      throw new Error("Путь к Java-модулям NeoForge выходит за пределы папки libraries сборки.");
+    }
+  }
+  return args;
+}
+
 async function copyVersionMetadataFiles(source: string, destination: string) {
   const entries = await fs.readdir(source, { withFileTypes: true }).catch(() => []);
   await fs.mkdir(destination, { recursive: true });
   for (const entry of entries) {
     if (!entry.isFile() || !/\.(json|jar)$/i.test(entry.name)) continue;
     const from = path.join(source, entry.name);
+    const to = path.join(destination, entry.name);
     const stat = await fs.lstat(from).catch(() => null);
     if (!stat?.isFile() || stat.isSymbolicLink()) continue;
-    await fs.copyFile(from, path.join(destination, entry.name));
+
+    if (entry.name.toLowerCase().endsWith(".json")) {
+      try {
+        const metadata = JSON.parse(await fs.readFile(from, "utf8"));
+        const normalized = normalizeMclcGameArguments(metadata);
+        if (normalized.changed) {
+          await fs.writeFile(to, JSON.stringify(normalized.metadata, null, 2) + "\n", "utf8");
+          writeLog("INFO", `При импорте нормализованы игровые аргументы ${entry.name}: ${normalized.added}.`);
+          continue;
+        }
+      } catch (error) {
+        writeLog("WARN", `Не удалось нормализовать метаданные ${entry.name}; копируется исходный JSON: ${String(error)}`);
+      }
+    }
+    await fs.copyFile(from, to);
   }
 }
 
@@ -619,14 +834,28 @@ ipcMain.handle("profiles:import-minecraft", async (event, input: { name: string;
         await copyDirectoryWithoutSymlinks(versionSource, versionDestination);
       }
     }
-    // TLauncher can keep an entire modpack inside .minecraft/versions/<profile>,
-    // rather than in the .minecraft root. Prefer profile-local data when present.
+    // TLauncher can keep modpack data beside the selected version JSON.
+    // World saves are special: root .minecraft/saves belongs to the shared/vanilla
+    // game directory and must never be copied into a modded isolated profile.
     const profileSource = path.join(source, "versions", selected.id);
     for (const folder of ["mods", "config", "defaultconfigs", "resourcepacks", "shaderpacks", "saves", "screenshots", "kubejs", "scripts", "schematics", "journeymap", "local"]) {
+      const rootFolder = path.join(source, folder);
       const localFolder = path.join(profileSource, folder);
-      const localStat = await fs.lstat(localFolder).catch(() => null);
-      const folderSource = localStat?.isDirectory() && !localStat.isSymbolicLink() ? localFolder : path.join(source, folder);
-      await copyDirectoryWithoutSymlinks(folderSource, path.join(directory, folder));
+      const destinationFolder = path.join(directory, folder);
+
+      if (folder === "saves" && selected.loader !== "vanilla") {
+        // Modded profiles receive only their own worlds, if the source profile has any.
+        // If it has no saves folder, prepareProfileFolders creates an empty one.
+        await copyDirectoryWithoutSymlinks(localFolder, destinationFolder);
+        writeLog(`INFO`, `Импорт миров для модифицированной сборки «${name}»: общая .minecraft/saves пропущена.`);
+        continue;
+      }
+
+      // Vanilla imports may receive root worlds; profile-local data is merged too.
+      await copyDirectoryWithoutSymlinks(rootFolder, destinationFolder);
+      if (path.resolve(localFolder) !== path.resolve(rootFolder)) {
+        await copyDirectoryWithoutSymlinks(localFolder, destinationFolder);
+      }
     }
     for (const file of ["options.txt", "optionsof.txt", "servers.dat", "servers.dat_old", "usercache.json"]) {
       const localFile = path.join(profileSource, file);
@@ -686,6 +915,9 @@ ipcMain.handle("profiles:update-version", async (event, input: { id: string; ver
   const profiles = await ensureProfiles();
   const index = profiles.findIndex(item => item.id === input?.id);
   if (index < 0) throw new Error("Сборка не найдена.");
+  if (profiles[index].loader !== "vanilla" && profiles[index].version !== version) {
+    throw new Error("Нельзя менять версию Minecraft у сборки с установленным загрузчиком. Создай отдельную сборку для другой версии, чтобы не повредить моды.");
+  }
   profiles[index] = { ...profiles[index], version };
   await writeProfiles(profiles);
   writeLog("INFO", `Для сборки «${profiles[index].name}» выбрана Minecraft ${version}.`);
@@ -724,10 +956,84 @@ ipcMain.handle("profiles:open-mods", async (event, input: { id: string }) => {
   return { ok: true };
 });
 
+function requireModrinthProfile(profile: GameProfile): ModrinthLoader {
+  if (profile.loader !== "fabric" && profile.loader !== "forge" && profile.loader !== "neoforge") {
+    throw new Error("Сначала выбери сборку с установленным Fabric, Forge или NeoForge.");
+  }
+  if (profile.id === "legacy-vanilla-profile" || path.resolve(profile.directory) !== path.resolve(path.join(INSTANCE_DIRECTORY(), profile.id))) {
+    throw new Error("Каталог модов доступен только для изолированных сборок BebraLauncher.");
+  }
+  return profile.loader;
+}
+
+ipcMain.handle("mods:modrinth-search", async (event, input: { profileId: string; query: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const query = String(input?.query ?? "").trim().slice(0, 100);
+  writeLog("INFO", `Поиск Modrinth: Minecraft ${profile.version}, ${loader}, запрос "${query}".`);
+  return searchModrinth(query, profile.version, loader);
+});
+
+ipcMain.handle("mods:modrinth-project", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  return getModrinthProjectDetails(String(input?.projectId ?? ""));
+});
+
+ipcMain.handle("mods:modrinth-versions", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  return listModrinthVersions(String(input?.projectId ?? ""), profile.version, loader);
+});
+
+ipcMain.handle("mods:modrinth-installed", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  return listInstalledMods(profile.directory);
+});
+
+ipcMain.handle("mods:modrinth-install", async (event, input: { profileId: string; projectId: string; versionId?: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const result = await installModrinthProject(profile.directory, String(input?.projectId ?? ""), profile.version, loader, input?.versionId ? String(input.versionId) : undefined);
+  writeLog("INFO", `Установлен мод Modrinth в «${profile.name}»: добавлено файлов ${result.added}.`);
+  return result;
+});
+
+ipcMain.handle("mods:modrinth-check-updates", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  return checkModrinthUpdates(profile.directory, profile.version, loader);
+});
+
+ipcMain.handle("mods:modrinth-update", async (event, input: { profileId: string; projectId: string; versionId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  const loader = requireModrinthProfile(profile);
+  const installed = await updateInstalledMod(profile.directory, String(input?.projectId ?? ""), profile.version, loader, String(input?.versionId ?? ""));
+  writeLog("INFO", `Обновлён мод Modrinth в «${profile.name}».`);
+  return installed;
+});
+
+ipcMain.handle("mods:modrinth-remove", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  const installed = await removeInstalledMod(profile.directory, String(input?.projectId ?? ""));
+  writeLog("INFO", `Удалён мод Modrinth из «${profile.name}».`);
+  return installed;
+});
+
 type InstallableLoader = "fabric" | "forge" | "neoforge";
 
 async function downloadInstaller(url: string, destination: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/0.6.0-alpha.5" } });
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/0.9.0" } });
   if (!response.ok) throw new Error(`Не удалось скачать установщик (${response.status}): ${url}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length < 10_000 || bytes.length > 150 * 1024 * 1024) throw new Error("Скачанный файл имеет неожиданный размер. Установка отменена.");
@@ -817,6 +1123,131 @@ ipcMain.handle("profiles:install-loader", async (event, input: { profileId: stri
   }
 });
 
+async function isBebraSkinModInstalled(directory: string): Promise<boolean> {
+  const modsDirectory = path.join(directory, "mods");
+  const entries = await fs.readdir(modsDirectory, { withFileTypes: true }).catch(() => []);
+  return entries.some(entry => entry.isFile() && /^bebraskinmod-[\w.-]+\.jar$/i.test(entry.name));
+}
+
+ipcMain.handle("skins:bebra-mod-installed", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  return isBebraSkinModInstalled(profile.directory);
+});
+
+ipcMain.handle("skins:install-bebra-mod", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  if (profile.version !== "1.21.1" || profile.loader !== "neoforge") {
+    throw new Error("Bebra Skin Mod 1.0.0 поддерживает только Minecraft 1.21.1 с NeoForge 21.1.x.");
+  }
+  if (profile.id === "legacy-vanilla-profile" || path.resolve(profile.directory) !== path.resolve(path.join(INSTANCE_DIRECTORY(), profile.id))) {
+    throw new Error("Для безопасности Bebra Skin Mod можно устанавливать только в отдельную сборку Bebra Launcher.");
+  }
+
+  const versions = await scanImportVersions(profile.directory);
+  const loaderInfo = versions.find(item => item.loader === "neoforge" && item.gameVersion === "1.21.1");
+  const detectedLoaderVersion = loaderInfo?.loaderVersion || profile.loaderVersion || "";
+  const neoForgeMatch = detectedLoaderVersion.match(/(?:neoforge[-_])?(\d+)\.(\d+)\.(\d+)/i);
+  const supportedNeoForge = Boolean(neoForgeMatch && Number(neoForgeMatch[1]) === 21 && Number(neoForgeMatch[2]) === 1 && Number(neoForgeMatch[3]) >= 268);
+  if (!supportedNeoForge) {
+    throw new Error("Для Bebra Skin Mod требуется NeoForge 21.1.268 или новее в ветке 21.1.x.");
+  }
+
+  const releaseResponse = await fetch("https://api.github.com/repos/BebraStudio/Bebra-Skin-Mod/releases/latest", {
+    signal: AbortSignal.timeout(30_000),
+    headers: { Accept: "application/vnd.github+json", "User-Agent": "BebraLauncher" }
+  });
+  if (!releaseResponse.ok) throw new Error(`Не удалось получить релиз Bebra Skin Mod (HTTP ${releaseResponse.status}).`);
+  const release = await releaseResponse.json() as {
+    tag_name?: string;
+    assets?: Array<{ name?: string; size?: number; digest?: string; browser_download_url?: string }>;
+  };
+  const tag = String(release.tag_name || "");
+  if (!/^v?\d+\.\d+\.\d+$/.test(tag)) throw new Error("GitHub вернул некорректную версию Bebra Skin Mod.");
+  const releaseVersion = tag.replace(/^v/, "");
+  const expectedName = `bebraskinmod-${releaseVersion}.jar`;
+  const asset = release.assets?.find(item => item.name === expectedName);
+  if (!asset || !asset.browser_download_url || !asset.digest?.startsWith("sha256:") ||
+      !Number.isInteger(asset.size) || asset.size! < 1 || asset.size! > 50 * 1024 * 1024) {
+    throw new Error("В релизе Bebra Skin Mod не найден корректный JAR-файл с SHA-256.");
+  }
+  const downloadUrl = new URL(asset.browser_download_url);
+  if (downloadUrl.protocol !== "https:" || downloadUrl.hostname !== "github.com" ||
+      !downloadUrl.pathname.startsWith("/BebraStudio/Bebra-Skin-Mod/releases/download/")) {
+    throw new Error("GitHub вернул недопустимый адрес загрузки Bebra Skin Mod.");
+  }
+
+  const download = await fetch(downloadUrl, {
+    signal: AbortSignal.timeout(60_000),
+    headers: { "User-Agent": "BebraLauncher" }
+  });
+  if (!download.ok) throw new Error(`Не удалось скачать Bebra Skin Mod (HTTP ${download.status}).`);
+  const bytes = Buffer.from(await download.arrayBuffer());
+  if (bytes.length !== asset.size) throw new Error("Размер скачанного Bebra Skin Mod не совпадает с релизом.");
+  const actualDigest = createHash("sha256").update(bytes).digest("hex");
+  if (actualDigest !== asset.digest.slice("sha256:".length)) {
+    throw new Error("Проверка SHA-256 Bebra Skin Mod не пройдена. Файл не установлен.");
+  }
+
+  const modsDirectory = path.join(profile.directory, "mods");
+  await fs.mkdir(modsDirectory, { recursive: true });
+  const destination = path.join(modsDirectory, expectedName);
+  const temporary = destination + ".tmp-" + randomUUID();
+  const backup = destination + ".backup-" + randomUUID();
+  await fs.writeFile(temporary, bytes, { flag: "wx" });
+  let backedUp = false;
+  try {
+    const existing = await fs.stat(destination).catch(() => null);
+    if (existing?.isFile()) {
+      await fs.rename(destination, backup);
+      backedUp = true;
+    }
+    await fs.rename(temporary, destination);
+  } catch (error) {
+    await fs.rm(temporary, { force: true });
+    if (backedUp) await fs.rename(backup, destination).catch(() => undefined);
+    throw error;
+  }
+  if (backedUp) await fs.rm(backup, { force: true }).catch(() => undefined);
+
+  const entries = await fs.readdir(modsDirectory, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isFile() && /^bebraskinmod-[\w.-]+\.jar$/i.test(entry.name) && entry.name !== expectedName) {
+      await fs.rm(path.join(modsDirectory, entry.name), { force: true }).catch(error => {
+        writeLog("WARN", `Не удалось удалить старую версию Bebra Skin Mod ${entry.name}: ${String(error)}`);
+      });
+    }
+  }
+
+  writeLog("INFO", `Установлен Bebra Skin Mod ${releaseVersion} в сборку «${profile.name}».`);
+  return { installed: true, version: releaseVersion, fileName: expectedName };
+});
+
+ipcMain.handle("skins:list", async (event) => {
+  assertTrustedSender(event);
+  return listSkins();
+});
+
+ipcMain.handle("skins:import", async (event) => {
+  assertTrustedSender(event);
+  const skin = await importSkin();
+  if (skin) writeLog("INFO", `Добавлен PNG-скин «${skin.name}» в локальную библиотеку.`);
+  return skin;
+});
+
+ipcMain.handle("skins:update-model", async (event, input: { id: string; model: "classic" | "slim" }) => {
+  assertTrustedSender(event);
+  return updateSkinModel(String(input?.id ?? ""), input?.model);
+});
+
+ipcMain.handle("skins:delete", async (event, input: { id: string }) => {
+  assertTrustedSender(event);
+  const result = await deleteSkin(String(input?.id ?? ""));
+  writeLog("INFO", "Скин удалён из локальной библиотеки.");
+  return result;
+});
+
 ipcMain.handle("minecraft:versions", async (event) => {
   assertTrustedSender(event);
   const response = await fetch("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", {
@@ -866,7 +1297,12 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
         }
         profile.loaderProfileId = loaderProfileId;
       }
+      // Also repair already-imported instances created before the metadata normalizer existed.
+      if (profile.loader === "neoforge" || profile.loader === "forge" || profile.loader === "fabric") {
+        await normalizeInstalledVersionMetadata(profile, loaderProfileId);
+      }
     }
+    await syncActiveSkinToProfile(root);
   } catch (error) {
     activeClient = null;
     activeProcess = null;
@@ -906,6 +1342,11 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
       root,
       version: { number: version, type: "release", ...(profile.loader !== "vanilla" && profile.loaderProfileId ? { custom: profile.loaderProfileId } : {}) },
       memory: { max: `${runtime.maxRam}G`, min: `${runtime.minRam}G` },
+      // MCLC 3.18.1 builds a plain -cp command and ignores arguments.jvm from
+      // modern NeoForge metadata. Reuse NeoForge's own JVM module-path arguments.
+      customArgs: profile.loader === "neoforge"
+        ? await getNeoForgeJvmArguments(profile)
+        : [],
       javaPath: runtime.javaPath
     });
     if (!child) throw new Error("Minecraft Launcher Core не вернул процесс игры.");
