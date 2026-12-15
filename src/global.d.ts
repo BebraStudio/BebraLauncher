@@ -15,6 +15,14 @@ declare global {
       openProfileFolder: (input: { id: string }) => Promise<{ ok: boolean }>;
       openProfileMods: (input: { id: string }) => Promise<{ ok: boolean }>;
       searchModrinth: (input: { profileId: string; query: string }) => Promise<Array<{ projectId: string; slug: string; title: string; description: string; author: string; downloads: number; iconUrl?: string }>>;
+      getModrinthProject: (input: { profileId: string; projectId: string }) => Promise<{
+        projectId: string; slug: string; title: string; description: string; body: string; author: string;
+        downloads: number; followers: number; iconUrl?: string;
+        gallery: Array<{ url: string; title?: string; description?: string }>;
+        categories: string[]; gameVersions: string[]; loaders: string[]; license?: string;
+        sourceUrl?: string; issuesUrl?: string; wikiUrl?: string; clientSide?: string; serverSide?: string;
+        publishedAt?: string; updatedAt?: string;
+      }>;
       getInstalledMods: (input: { profileId: string }) => Promise<Array<{ projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string }>>;
       getModrinthVersions: (input: { profileId: string; projectId: string }) => Promise<Array<{ id: string; versionNumber: string; name: string; datePublished: string; versionType: string }>>;
       checkModrinthUpdates: (input: { profileId: string }) => Promise<Array<{ projectId: string; title: string; currentVersion: string; latestVersion: string; latestVersionId: string }>>;
