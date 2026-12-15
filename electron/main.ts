@@ -672,6 +672,15 @@ function createWindow() {
     }
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    writeLog("ERROR", `Не удалось загрузить интерфейс: код ${errorCode}; ${errorDescription}; URL ${validatedURL}; mainFrame=${isMainFrame}.`);
+  });
+  mainWindow.webContents.on("console-message", (_event, details) => {
+    const level = details.level >= 2 ? "ERROR" : "WARN";
+    writeLog(level, `Renderer console [${details.sourceId}:${details.lineNumber}]: ${details.message}`);
+  });
+  mainWindow.webContents.on("dom-ready", () => writeLog("INFO", "DOM интерфейса готов."));
+  mainWindow.webContents.on("did-finish-load", () => writeLog("INFO", "Интерфейс полностью загружен."));
   mainWindow.webContents.on("render-process-gone", (_event, details) => {
     writeLog("ERROR", `Процесс интерфейса завершился: ${details.reason}; код ${details.exitCode}.`);
     send("minecraft:status", { status: "error", message: "Интерфейс лаунчера аварийно завершился. Перезапусти BebraLauncher." });
@@ -688,8 +697,16 @@ function createWindow() {
     }
     event.preventDefault();
   });
-  if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL.replace("localhost", "127.0.0.1"));
-  else void mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
+  const rendererPath = path.join(__dirname, "../dist/index.html");
+  writeLog("INFO", `Путь интерфейса: ${rendererPath}; packaged=${app.isPackaged}; preload=${path.join(__dirname, "preload.js")}.`);
+  const loadPromise = process.env.VITE_DEV_SERVER_URL
+    ? mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL.replace("localhost", "127.0.0.1"))
+    : mainWindow.loadFile(rendererPath);
+  void loadPromise.then(() => {
+    writeLog("INFO", "Команда загрузки интерфейса завершилась успешно.");
+  }).catch(error => {
+    writeLog("ERROR", `Ошибка загрузки интерфейса: ${error instanceof Error ? error.stack || error.message : String(error)}`);
+  });
   writeLog("INFO", "Окно BebraLauncher создано.");
 }
 
