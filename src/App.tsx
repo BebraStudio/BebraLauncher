@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import SkinManager from "./SkinManager";
-import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText, Search, Package, Trash2 } from "lucide-react";
+import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText, Search, Package, Trash2, Sun, Moon, ArrowLeft, ExternalLink } from "lucide-react";
 
 type Tab = "home" | "instances" | "mods" | "versions" | "skins" | "news" | "settings";
 const nav = [
@@ -15,6 +15,10 @@ const nav = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
+  const [theme, setTheme] = useState<"dark" | "light">(() => localStorage.getItem("bebra-theme") === "light" ? "light" : "dark");
+  type ModrinthProjectDetails = { projectId: string; slug: string; title: string; description: string; body: string; author: string; downloads: number; followers: number; iconUrl?: string; gallery: Array<{ url: string; title?: string; description?: string }>; categories: string[]; gameVersions: string[]; loaders: string[]; license?: string; sourceUrl?: string; issuesUrl?: string; wikiUrl?: string; clientSide?: string; serverSide?: string; publishedAt?: string; updatedAt?: string };
+  const [selectedModProject, setSelectedModProject] = useState<ModrinthProjectDetails | null>(null);
+  const [loadingModProject, setLoadingModProject] = useState(false);
   type GameProfile = { id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string };
   const [profiles, setProfiles] = useState<GameProfile[]>([]);
   const [skinModPrompt, setSkinModPrompt] = useState<GameProfile | null>(null);
@@ -39,6 +43,7 @@ export default function App() {
   const [stoppingGame, setStoppingGame] = useState(false);
   const [status, setStatus] = useState("Готов к запуску");
   const [progress, setProgress] = useState("");
+  const [progressPercent, setProgressPercent] = useState<number | null>(null);
   const [recentLogs, setRecentLogs] = useState<string[]>([]);
   const [notice, setNotice] = useState("Офлайн-профиль — это локальный ник. Сервер должен разрешать офлайн-вход.");
   const [minecraftDirectory, setMinecraftDirectory] = useState<{ path: string; exists: boolean; installedVersions: string[] } | null>(null);
@@ -62,6 +67,7 @@ export default function App() {
   const [modUpdateStatus, setModUpdateStatus] = useState("Нажми кнопку, чтобы проверить обновления.");
   const [updatingMod, setUpdatingMod] = useState("");
 
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("bebra-theme", theme); }, [theme]);
   useEffect(() => { if (profile) localStorage.setItem("bebra-active-profile", profile); }, [profile]);
   useEffect(() => { localStorage.setItem("bebra-nickname", nickname); }, [nickname]);
   useEffect(() => {
@@ -82,8 +88,8 @@ export default function App() {
     });
     const offLog = window.bebra.onLog(value => setRecentLogs(current => [...current.slice(-99), value]));
     const offProgress = window.bebra.onProgress(value => {
-      if (value.total > 0) setProgress(`${value.type}: ${Math.round(value.task / value.total * 100)}%`);
-      else setProgress(value.type);
+      if (value.total > 0) { const percent = Math.max(0, Math.min(100, Math.round(value.task / value.total * 100))); setProgressPercent(percent); setProgress(`${value.type}: ${percent}%`); }
+      else { setProgressPercent(null); setProgress(value.type); }
     });
     void refreshVersions();
     void loadRuntimeSettings();
@@ -166,7 +172,7 @@ export default function App() {
   }
 
   async function launchProfileNow(selected: GameProfile) {
-    setLaunching(true); setProgress(""); setStatus(`Подготовка Minecraft ${selected.version}…`);
+    setLaunching(true); setProgress(""); setProgressPercent(0); setStatus(`Подготовка Minecraft ${selected.version}…`);
     try {
       await window.bebra.launchMinecraft({ nickname: nickname.trim(), profileId: selected.id });
     } catch (error) {
@@ -370,6 +376,14 @@ export default function App() {
     finally { setUpdatingMod(""); }
   }
 
+  async function openModProject(projectId: string) {
+    if (!profile) return;
+    setLoadingModProject(true); setSelectedModProject(null);
+    try { setSelectedModProject(await window.bebra.getModrinthProject({ profileId: profile, projectId })); }
+    catch (error) { setNotice(`Не удалось открыть страницу проекта Modrinth: ${String(error)}`); }
+    finally { setLoadingModProject(false); }
+  }
+
   async function loadModVersions(projectId: string) {
     if (!profile) return;
     setLoadingModVersions(projectId);
@@ -438,12 +452,12 @@ export default function App() {
 
 
   const title = nav.find(x => x.id === tab)?.label ?? "BebraLauncher";
-  return <div className="app-shell">
+  return <div className="app-shell" data-theme={theme}>
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">B</div><div><strong>BEBRA<span>LAUNCHER</span></strong><small>PLAY YOUR WAY</small></div></div>
       <div className="nav-caption">МЕНЮ</div>
       <nav>{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${tab === item.id ? "active" : ""}`} onClick={() => setTab(item.id)}><Icon size={18}/><span>{item.label}</span></button>; })}</nav>
-      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 0.8.0 • MODRINTH</small></div>
+      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 0.9.0 • MODRINTH</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><div className="eyebrow">BEBRACRAFT PROJECT</div><h1>{title}</h1></div><div className="top-actions"><div className="account-chip"><div className="avatar">{nickname.slice(0,1).toUpperCase()}</div><div><b>{nickname}</b><small>Офлайн-профиль</small></div><ChevronDown size={15}/></div></div></header>
@@ -451,8 +465,8 @@ export default function App() {
         <section className="hero"><div className="hero-glow"/><div className="hero-copy"><div className="pill"><Sparkles size={13}/> ТВОЙ МИР — ТВОИ ПРАВИЛА</div><h2>Время играть.<br/><span>Твой Minecraft.</span></h2><p>Выбери сборку — BebraLauncher запустит Minecraft в её собственном каталоге. Миры, настройки и будущие моды разных сборок не смешиваются.</p>
           <div className="launch-controls"><label>ОФЛАЙН-НИК<input value={nickname} maxLength={16} onChange={e => setNickname(e.target.value)} placeholder="Например, Player123"/></label><label>ВЕРСИЯ MINECRAFT<select value={profiles.find(item => item.id === profile)?.version || version} disabled={profiles.find(item => item.id === profile)?.loader !== "vanilla"} onChange={e => { setVersion(e.target.value); if (profile) void changeProfileVersion(profile, e.target.value); }}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></label></div>
           <div className="hero-buttons">{gameRunning ? <button className="play-button stop-button" disabled={stoppingGame} onClick={() => void stopGame()}><StopCircle size={18}/> {stoppingGame ? "ЗАВЕРШЕНИЕ…" : "ОСТАНОВИТЬ ИГРУ"}</button> : <button className="play-button" disabled={launching} onClick={() => void launchGame()}><Play size={18} fill="currentColor"/> {launching ? "ЗАПУСК…" : "ИГРАТЬ"}</button>}<button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Обновление…" : "Обновить версии"}</button></div>
-        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="cube"><div className="cube-top"/><div className="cube-front"/><div className="cube-side"/></div><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>0.8.0</span></div></section>
-        <div className="launch-status"><b>{status}</b><span>{progress || "Уже имеющиеся игровые файлы будут переиспользованы; недостающие лаунчер докачает."}</span></div>
+        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="cube"><div className="cube-top"/><div className="cube-front"/><div className="cube-side"/></div><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>0.9.0</span></div></section>
+        <div className="launch-status"><b>{status}</b><span>{progress || "Уже имеющиеся игровые файлы будут переиспользованы; недостающие лаунчер докачает."}</span>{launching && <div className="launch-progress-track"><div className="launch-progress-fill" style={{ width: `${progressPercent ?? 0}%` }}/></div>}</div>
         <div className="minecraft-location"><div><b>Папка Minecraft</b><small>{minecraftDirectory?.path || "Определяем расположение…"}</small><em>{minecraftDirectory?.exists ? `Найдено папок версий: ${minecraftDirectory.installedVersions.length}` : "Папка пока не найдена — будет создана при запуске"}</em></div><button className="secondary-button" onClick={() => void chooseMinecraftDirectory()}><FolderOpen size={15}/> Выбрать папку</button></div>
         <div className="section-heading"><div><div className="eyebrow">БЫСТРЫЙ ДОСТУП</div><h3>Твоя игровая зона</h3></div><button className="text-button" onClick={() => setTab("instances")}>Все сборки <span>→</span></button></div>
         <section className="quick-grid"><button className="quick-card" onClick={() => setTab("instances")}><div className="quick-icon blue"><Layers3/></div><b>Мои сборки</b><small>Создавай игровые профили</small><span className="card-arrow">↗</span></button><button className="quick-card" onClick={() => setTab("versions")}><div className="quick-icon red"><Download/></div><b>Версии игры</b><small>Список официальных релизов</small><span className="card-arrow">↗</span></button><button className="quick-card" onClick={() => setTab("skins")}><div className="quick-icon purple"><Shirt/></div><b>Мои скины</b><small>Управление внешним видом</small><span className="card-arrow">↗</span></button></section>
@@ -499,7 +513,7 @@ export default function App() {
       {tab === "versions" && <section className="content-panel"><div className="eyebrow">БИБЛИОТЕКА MINECRAFT</div><h2>Версии игры</h2><p>Список релизов загружается из официального манифеста Mojang. Выбор версии доступен на главной странице.</p><button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Загрузка…" : "Обновить список"}</button><div className="feature-list"><div><b>{versions.length} релизов</b><small>Получено из манифеста Mojang</small></div><div><b>{version}</b><small>Сейчас выбрана</small></div></div></section>}
       {tab === "skins" && <SkinManager />}
       {tab === "news" && <section className="content-panel"><div className="eyebrow">ОБНОВЛЕНИЯ</div><h2>Новости</h2><div className="news-card"><div className="news-date">08 ДЕКАБРЯ 2026 • DEVLOG 002</div><h3>BebraLauncher учится запускать Minecraft</h3><p>Добавлен первый этап установки и запуска чистого Minecraft Java Edition с локальным офлайн-ником.</p></div></section>}
-      {tab === "settings" && <section className="content-panel"><div className="eyebrow">АККАУНТ И НАСТРОЙКИ</div><h2>Настройки лаунчера</h2>
+      {tab === "settings" && <section className="content-panel"><div className="eyebrow">АККАУНТ И НАСТРОЙКИ</div><h2>Настройки лаунчера</h2><div className="setting-row theme-setting"><div><b>Оформление лаунчера</b><small>Выбери тему. Настройка сохраняется после перезапуска.</small></div><div className="theme-switch"><button className={theme === "dark" ? "selected" : ""} onClick={() => setTheme("dark")}><Moon size={15}/> Тёмная</button><button className={theme === "light" ? "selected" : ""} onClick={() => setTheme("light")}><Sun size={15}/> Светлая</button></div></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Java Runtime</b><small>{runtime.javaVersion}</small></div><span className={`tag ${runtime.javaPath ? "" : "tag-warning"}`}>{runtime.javaPath ? "ГОТОВА" : "НЕ НАЙДЕНА"}</span></div><div className="runtime-path">{runtime.javaPath || "Java не выбрана. Minecraft не сможет запуститься."}</div><div className="runtime-actions"><button className="secondary-button" onClick={() => void detectJava()}>Найти автоматически</button><button className="secondary-button" onClick={() => void chooseJava()}><FolderOpen size={15}/> Выбрать Java…</button></div><small className="runtime-hint">На Windows лаунчер использует javaw.exe, чтобы не открывать отдельное чёрное окно Java. Если выбрать java.exe, лаунчер автоматически попробует найти соседний javaw.exe.</small></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Оперативная память Minecraft</b><small>Всего обнаружено в системе: {runtime.totalRam} ГБ. Рекомендуется оставить Windows не менее 1 ГБ.</small></div></div><div className="ram-controls"><label>Минимум, ГБ<input type="number" min="1" max={Math.max(1, runtime.totalRam - 1)} value={runtime.minRam} onChange={e => setRuntime(v => ({ ...v, minRam: Number(e.target.value) }))}/></label><label>Максимум, ГБ<input type="number" min={runtime.minRam} max={Math.max(1, runtime.totalRam - 1)} value={runtime.maxRam} onChange={e => setRuntime(v => ({ ...v, maxRam: Number(e.target.value) }))}/></label><button className="primary-small" disabled={savingRuntime} onClick={() => void saveRamSettings()}>{savingRuntime ? "СОХРАНЕНИЕ…" : "СОХРАНИТЬ RAM"}</button></div><small className="runtime-hint">Изменение применяется при следующем запуске Minecraft. Не выделяй игре всю память компьютера.</small></div>
       <div className="setting-row"><div><b>Папка Minecraft</b><small>Можно указать существующую .minecraft — миры и моды останутся на месте</small></div><button className="secondary-button" onClick={() => void chooseMinecraftDirectory()}><FolderOpen size={15}/> Выбрать папку</button></div>
@@ -520,7 +534,7 @@ export default function App() {
           </div>
         </section>
       </div>}
-      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 0.8.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
+      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 0.9.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
     </main>
   </div>;
 }
