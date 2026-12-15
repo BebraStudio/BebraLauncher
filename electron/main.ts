@@ -1185,18 +1185,30 @@ ipcMain.handle("skins:install-bebra-mod", async (event, input: { profileId: stri
   await fs.mkdir(modsDirectory, { recursive: true });
   const destination = path.join(modsDirectory, expectedName);
   const temporary = destination + ".tmp-" + randomUUID();
+  const backup = destination + ".backup-" + randomUUID();
   await fs.writeFile(temporary, bytes, { flag: "wx" });
+  let backedUp = false;
   try {
-    const entries = await fs.readdir(modsDirectory, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isFile() && /^bebraskinmod-[\w.-]+\.jar$/i.test(entry.name) && entry.name !== expectedName) {
-        await fs.rm(path.join(modsDirectory, entry.name), { force: true });
-      }
+    const existing = await fs.stat(destination).catch(() => null);
+    if (existing?.isFile()) {
+      await fs.rename(destination, backup);
+      backedUp = true;
     }
     await fs.rename(temporary, destination);
   } catch (error) {
     await fs.rm(temporary, { force: true });
+    if (backedUp) await fs.rename(backup, destination).catch(() => undefined);
     throw error;
+  }
+  if (backedUp) await fs.rm(backup, { force: true }).catch(() => undefined);
+
+  const entries = await fs.readdir(modsDirectory, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isFile() && /^bebraskinmod-[\w.-]+\.jar$/i.test(entry.name) && entry.name !== expectedName) {
+      await fs.rm(path.join(modsDirectory, entry.name), { force: true }).catch(error => {
+        writeLog("WARN", `Не удалось удалить старую версию Bebra Skin Mod ${entry.name}: ${String(error)}`);
+      });
+    }
   }
 
   writeLog("INFO", `Установлен Bebra Skin Mod ${releaseVersion} в сборку «${profile.name}».`);
