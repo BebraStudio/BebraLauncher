@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { randomUUID, createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
-import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
+import { searchModrinth, getModrinthProjectDetails, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
 import { listSkins, importSkin, updateSkinModel, deleteSkin, getActiveSkinId, setActiveSkinId, getActiveSkinForLaunch } from "./skins";
 
 let mainWindow: BrowserWindow | null = null;
@@ -973,6 +973,13 @@ ipcMain.handle("mods:modrinth-search", async (event, input: { profileId: string;
   const query = String(input?.query ?? "").trim().slice(0, 100);
   writeLog("INFO", `Поиск Modrinth: Minecraft ${profile.version}, ${loader}, запрос "${query}".`);
   return searchModrinth(query, profile.version, loader);
+});
+
+ipcMain.handle("mods:modrinth-project", async (event, input: { profileId: string; projectId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  requireModrinthProfile(profile);
+  return getModrinthProjectDetails(String(input?.projectId ?? ""));
 });
 
 ipcMain.handle("mods:modrinth-versions", async (event, input: { profileId: string; projectId: string }) => {
