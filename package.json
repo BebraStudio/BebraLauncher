@@ -1,6 +1,6 @@
 {
   "name": "bebralauncher",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
   "description": "BebraLauncher - Minecraft Java launcher",
   "main": "dist-electron/main.js",
