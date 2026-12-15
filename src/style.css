@@ -187,3 +187,10 @@ html[data-theme="light"] .skinmod-dialog{background:linear-gradient(145deg,#fff,
 html[data-theme="light"] .skinmod-dialog h2{color:#1b2d48}
 html[data-theme="light"] .skinmod-dialog p,html[data-theme="light"] .skinmod-note{color:#647791}
 html[data-theme="light"] .skinmod-note{background:#f5f8fc;border-color:#dce5f0}
+
+.profile-list-tools{display:flex;align-items:center;gap:12px;margin:14px 0 12px;padding:10px 12px;border:1px solid #294263;border-radius:10px;background:#101e33}
+.profile-list-tools input{flex:1;min-width:0;background:#0c1a30;border:1px solid #38577e;border-radius:8px;padding:10px 12px;color:#edf3ff;font-size:11px}
+.profile-list-tools span{color:#8ea6c7;font-size:10px;white-space:nowrap}
+html[data-theme="light"] .profile-list-tools{background:#fff;border-color:#dce5f0}
+html[data-theme="light"] .profile-list-tools input{background:#f7f9fc!important;border-color:#cbd7e6!important;color:#1b2b43!important}
+html[data-theme="light"] .profile-list-tools span{color:#71839c}
