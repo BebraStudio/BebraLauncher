@@ -1033,7 +1033,7 @@ ipcMain.handle("mods:modrinth-remove", async (event, input: { profileId: string;
 type InstallableLoader = "fabric" | "forge" | "neoforge";
 
 async function downloadInstaller(url: string, destination: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/0.7.0" } });
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/0.9.0" } });
   if (!response.ok) throw new Error(`Не удалось скачать установщик (${response.status}): ${url}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length < 10_000 || bytes.length > 150 * 1024 * 1024) throw new Error("Скачанный файл имеет неожиданный размер. Установка отменена.");
@@ -1148,8 +1148,10 @@ ipcMain.handle("skins:install-bebra-mod", async (event, input: { profileId: stri
   const versions = await scanImportVersions(profile.directory);
   const loaderInfo = versions.find(item => item.loader === "neoforge" && item.gameVersion === "1.21.1");
   const detectedLoaderVersion = loaderInfo?.loaderVersion || profile.loaderVersion || "";
-  if (!/^21\.1\./.test(detectedLoaderVersion)) {
-    throw new Error("Для Bebra Skin Mod требуется NeoForge 21.1.x. Переустанови совместимую версию загрузчика.");
+  const neoForgeMatch = detectedLoaderVersion.match(/(?:neoforge[-_])?(\d+)\.(\d+)\.(\d+)/i);
+  const supportedNeoForge = Boolean(neoForgeMatch && Number(neoForgeMatch[1]) === 21 && Number(neoForgeMatch[2]) === 1 && Number(neoForgeMatch[3]) >= 268);
+  if (!supportedNeoForge) {
+    throw new Error("Для Bebra Skin Mod требуется NeoForge 21.1.268 или новее в ветке 21.1.x.");
   }
 
   const releaseResponse = await fetch("https://api.github.com/repos/BebraStudio/Bebra-Skin-Mod/releases/latest", {
