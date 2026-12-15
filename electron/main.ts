@@ -1033,7 +1033,7 @@ ipcMain.handle("mods:modrinth-remove", async (event, input: { profileId: string;
 type InstallableLoader = "fabric" | "forge" | "neoforge";
 
 async function downloadInstaller(url: string, destination: string) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/0.9.0" } });
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "BebraLauncher/1.0.0" } });
   if (!response.ok) throw new Error(`Не удалось скачать установщик (${response.status}): ${url}`);
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length < 10_000 || bytes.length > 150 * 1024 * 1024) throw new Error("Скачанный файл имеет неожиданный размер. Установка отменена.");
