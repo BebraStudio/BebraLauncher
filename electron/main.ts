@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
 import { searchModrinth, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
@@ -1114,6 +1114,93 @@ ipcMain.handle("profiles:install-loader", async (event, input: { profileId: stri
   } finally {
     await fs.rm(tempInstaller, { force: true }).catch(() => undefined);
   }
+});
+
+async function isBebraSkinModInstalled(directory: string): Promise<boolean> {
+  const modsDirectory = path.join(directory, "mods");
+  const entries = await fs.readdir(modsDirectory, { withFileTypes: true }).catch(() => []);
+  return entries.some(entry => entry.isFile() && /^bebraskinmod-[\\w.-]+\\.jar$/i.test(entry.name));
+}
+
+ipcMain.handle("skins:bebra-mod-installed", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  return isBebraSkinModInstalled(profile.directory);
+});
+
+ipcMain.handle("skins:install-bebra-mod", async (event, input: { profileId: string }) => {
+  assertTrustedSender(event);
+  const profile = await getProfileById(String(input?.profileId ?? ""));
+  if (profile.version !== "1.21.1" || profile.loader !== "neoforge") {
+    throw new Error("Bebra Skin Mod 1.0.0 поддерживает только Minecraft 1.21.1 с NeoForge 21.1.x.");
+  }
+  if (profile.id === "legacy-vanilla-profile" || path.resolve(profile.directory) !== path.resolve(path.join(INSTANCE_DIRECTORY(), profile.id))) {
+    throw new Error("Для безопасности Bebra Skin Mod можно устанавливать только в отдельную сборку Bebra Launcher.");
+  }
+
+  const versions = await scanImportVersions(profile.directory);
+  const loaderInfo = versions.find(item => item.loader === "neoforge" && item.gameVersion === "1.21.1");
+  const detectedLoaderVersion = loaderInfo?.loaderVersion || profile.loaderVersion || "";
+  if (!/^21\\.1\\./.test(detectedLoaderVersion)) {
+    throw new Error("Для Bebra Skin Mod требуется NeoForge 21.1.x. Переустанови совместимую версию загрузчика.");
+  }
+
+  const releaseResponse = await fetch("https://api.github.com/repos/BebraStudio/Bebra-Skin-Mod/releases/latest", {
+    signal: AbortSignal.timeout(30_000),
+    headers: { Accept: "application/vnd.github+json", "User-Agent": "BebraLauncher" }
+  });
+  if (!releaseResponse.ok) throw new Error(`Не удалось получить релиз Bebra Skin Mod (HTTP ${releaseResponse.status}).`);
+  const release = await releaseResponse.json() as {
+    tag_name?: string;
+    assets?: Array<{ name?: string; size?: number; digest?: string; browser_download_url?: string }>;
+  };
+  const tag = String(release.tag_name || "");
+  if (!/^v?\\d+\\.\\d+\\.\\d+$/.test(tag)) throw new Error("GitHub вернул некорректную версию Bebra Skin Mod.");
+  const releaseVersion = tag.replace(/^v/, "");
+  const expectedName = `bebraskinmod-${releaseVersion}.jar`;
+  const asset = release.assets?.find(item => item.name === expectedName);
+  if (!asset || !asset.browser_download_url || !asset.digest?.startsWith("sha256:") ||
+      !Number.isInteger(asset.size) || asset.size! < 1 || asset.size! > 50 * 1024 * 1024) {
+    throw new Error("В релизе Bebra Skin Mod не найден корректный JAR-файл с SHA-256.");
+  }
+  const downloadUrl = new URL(asset.browser_download_url);
+  if (downloadUrl.protocol !== "https:" || downloadUrl.hostname !== "github.com" ||
+      !downloadUrl.pathname.startsWith("/BebraStudio/Bebra-Skin-Mod/releases/download/")) {
+    throw new Error("GitHub вернул недопустимый адрес загрузки Bebra Skin Mod.");
+  }
+
+  const download = await fetch(downloadUrl, {
+    signal: AbortSignal.timeout(60_000),
+    headers: { "User-Agent": "BebraLauncher" }
+  });
+  if (!download.ok) throw new Error(`Не удалось скачать Bebra Skin Mod (HTTP ${download.status}).`);
+  const bytes = Buffer.from(await download.arrayBuffer());
+  if (bytes.length !== asset.size) throw new Error("Размер скачанного Bebra Skin Mod не совпадает с релизом.");
+  const actualDigest = createHash("sha256").update(bytes).digest("hex");
+  if (actualDigest !== asset.digest.slice("sha256:".length)) {
+    throw new Error("Проверка SHA-256 Bebra Skin Mod не пройдена. Файл не установлен.");
+  }
+
+  const modsDirectory = path.join(profile.directory, "mods");
+  await fs.mkdir(modsDirectory, { recursive: true });
+  const destination = path.join(modsDirectory, expectedName);
+  const temporary = destination + ".tmp-" + randomUUID();
+  await fs.writeFile(temporary, bytes, { flag: "wx" });
+  try {
+    const entries = await fs.readdir(modsDirectory, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isFile() && /^bebraskinmod-[\\w.-]+\\.jar$/i.test(entry.name) && entry.name !== expectedName) {
+        await fs.rm(path.join(modsDirectory, entry.name), { force: true });
+      }
+    }
+    await fs.rename(temporary, destination);
+  } catch (error) {
+    await fs.rm(temporary, { force: true });
+    throw error;
+  }
+
+  writeLog("INFO", `Установлен Bebra Skin Mod ${releaseVersion} в сборку «${profile.name}».`);
+  return { installed: true, version: releaseVersion, fileName: expectedName };
 });
 
 ipcMain.handle("skins:list", async (event) => {
