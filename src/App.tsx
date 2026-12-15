@@ -17,6 +17,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   type GameProfile = { id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string };
   const [profiles, setProfiles] = useState<GameProfile[]>([]);
+  const [skinModPrompt, setSkinModPrompt] = useState<GameProfile | null>(null);
+  const [installingSkinMod, setInstallingSkinMod] = useState(false);
   const [profile, setProfile] = useState(() => localStorage.getItem("bebra-active-profile") || "");
   const [newProfile, setNewProfile] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -163,13 +165,94 @@ export default function App() {
     finally { setLoadingVersions(false); }
   }
 
+  async function launchProfileNow(selected: GameProfile) {
+    setLaunching(true); setProgress(""); setStatus(`Подготовка Minecraft ${selected.version}…`);
+    try {
+      await window.bebra.launchMinecraft({ nickname: nickname.trim(), profileId: selected.id });
+    } catch (error) {
+      setLaunching(false); setGameRunning(false); setStatus("Не удалось запустить Minecraft"); setNotice(String(error));
+    }
+  }
+
   async function launchGame() {
     if (!/^[A-Za-z0-9_]{3,16}$/.test(nickname.trim())) { setNotice("Ник: 3–16 символов, только латинские буквы, цифры и _."); return; }
     const selected = profiles.find(item => item.id === profile);
     if (!selected) { setNotice("Сначала создай или выбери сборку."); return; }
-    setLaunching(true); setProgress(""); setStatus(`Подготовка Minecraft ${selected.version}…`);
-    try { await window.bebra.launchMinecraft({ nickname: nickname.trim(), profileId: selected.id }); }
-    catch (error) { setLaunching(false); setGameRunning(false); setStatus("Не удалось запустить Minecraft"); setNotice(String(error)); }
+
+    const neoForgeVersion = selected.loaderVersion || selected.loaderProfileId || "";
+    const skinModCompatible = selected.version === "1.21.1" &&
+      (selected.loader === "vanilla" || selected.loader === "neoforge" && /^neoforge[-_]?21\\.1\\.|^21\\.1\\./i.test(neoForgeVersion));
+    if (skinModCompatible) {
+      try {
+        const installed = selected.loader === "neoforge"
+          ? await window.bebra.hasBebraSkinMod({ profileId: selected.id })
+          : false;
+        const decision = localStorage.getItem(`bebra-skinmod-choice:${selected.id}`);
+        if (!installed && decision !== "declined") {
+          setSkinModPrompt(selected);
+          return;
+        }
+      } catch (error) {
+        setNotice(`Не удалось проверить Bebra Skin Mod. Игра запустится без него: ${String(error)}`);
+      }
+    }
+    await launchProfileNow(selected);
+  }
+
+  async function declineSkinMod() {
+    const target = skinModPrompt;
+    if (!target) return;
+    localStorage.setItem(`bebra-skinmod-choice:${target.id}`, "declined");
+    setSkinModPrompt(null);
+    await launchProfileNow(target);
+  }
+
+  async function acceptSkinMod() {
+    const target = skinModPrompt;
+    if (!target || installingSkinMod) return;
+    setInstallingSkinMod(true);
+    setNotice("Подготавливаем Bebra Skin Mod…");
+    try {
+      let installTarget = target;
+      if (installTarget.loader === "vanilla") {
+        if (installTarget.id === "legacy-vanilla-profile") {
+          const baseName = `${installTarget.name} • Bebra Skin Mod`.slice(0, 32);
+          let newName = baseName;
+          let suffix = 2;
+          while (profiles.some(item => item.name.toLocaleLowerCase() === newName.toLocaleLowerCase())) {
+            const ending = ` ${suffix++}`;
+            newName = baseName.slice(0, 32 - ending.length) + ending;
+          }
+          const created = await window.bebra.createProfile({ name: newName, version: installTarget.version });
+          setProfiles(current => [...current, created]);
+          installTarget = created;
+        }
+        setNotice("Устанавливаем NeoForge 21.1.268…");
+        const updated = await window.bebra.installLoader({
+          profileId: installTarget.id,
+          loader: "neoforge",
+          loaderVersion: "21.1.268"
+        });
+        setProfiles(current => current.map(item => item.id === updated.id ? updated : item));
+        setProfile(updated.id);
+        setVersion(updated.version);
+        installTarget = updated;
+      }
+
+      setNotice("Скачиваем и проверяем Bebra Skin Mod…");
+      const result = await window.bebra.installBebraSkinMod({ profileId: installTarget.id });
+      localStorage.setItem(`bebra-skinmod-choice:${target.id}`, "accepted");
+      setProfiles(current => current.map(item => item.id === installTarget.id ? installTarget : item));
+      setProfile(installTarget.id);
+      setVersion(installTarget.version);
+      setSkinModPrompt(null);
+      setNotice(`Bebra Skin Mod ${result.version} установлен. Запускаем Minecraft…`);
+      await launchProfileNow(installTarget);
+    } catch (error) {
+      setNotice(`Не удалось установить Bebra Skin Mod: ${String(error)}`);
+    } finally {
+      setInstallingSkinMod(false);
+    }
   }
 
   async function stopGame() {
@@ -420,6 +503,19 @@ export default function App() {
       <div className="setting-row"><div><b>Журнал событий</b><small>Логи запуска, ошибки и сообщения Minecraft. Последних сообщений в памяти: {recentLogs.length}</small></div><div className="log-actions"><button className="secondary-button" onClick={() => void openLogs()}><FileText size={15}/> Открыть лог</button><button className="secondary-button" onClick={() => void showLogFolder()}><FolderOpen size={15}/> Папка логов</button></div></div>
       <div className="log-preview">{recentLogs.length ? recentLogs.slice(-8).map((line, index) => <div key={`${index}-${line}`}>{line}</div>) : <span>Сообщения Minecraft появятся здесь после запуска игры.</span>}</div>
       </section>}
+      {skinModPrompt && <div className="skinmod-overlay">
+        <section className="skinmod-dialog" role="dialog" aria-modal="true" aria-labelledby="skinmod-title">
+          <div className="eyebrow">BEBRA STUDIO • НЕОБЯЗАТЕЛЬНЫЙ МОД</div>
+          <h2 id="skinmod-title">Установить Bebra Skin Mod?</h2>
+          <p>Мод позволяет отображать выбранный в Bebra Launcher скин в Minecraft. Установка полностью необязательна — ты можешь продолжить игру без него.</p>
+          {skinModPrompt.loader === "vanilla" && <div className="skinmod-note">Для этой сборки потребуется NeoForge 21.1.268 и Bebra Skin Mod. Если выбрана стандартная папка Minecraft, лаунчер создаст отдельную сборку и не изменит исходную папку.</div>}
+          {skinModPrompt.loader === "neoforge" && <div className="skinmod-note">Подходящая сборка NeoForge уже найдена. Лаунчер скачает мод в её папку mods.</div>}
+          <div className="skinmod-actions">
+            <button className="secondary-button" disabled={installingSkinMod} onClick={() => void declineSkinMod()}>Продолжить без мода</button>
+            <button className="primary-small" disabled={installingSkinMod} onClick={() => void acceptSkinMod()}>{installingSkinMod ? "УСТАНОВКА…" : "Установить и запустить"}</button>
+          </div>
+        </section>
+      </div>}
       <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 0.7.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
     </main>
   </div>;
