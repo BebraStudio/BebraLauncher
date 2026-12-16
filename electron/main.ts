@@ -745,6 +745,13 @@ autoUpdater.on("error", error => {
   send("launcher:update-error", { message: error.message });
 });
 
+ipcMain.handle("launcher:check-updates", async event => {
+  assertTrustedSender(event);
+  if (!app.isPackaged) return { ok: false, message: "Проверка обновлений доступна в установленной версии лаунчера." };
+  await autoUpdater.checkForUpdates();
+  return { ok: true };
+});
+
 ipcMain.handle("launcher:download-update", async event => {
   assertTrustedSender(event);
   await autoUpdater.downloadUpdate();
