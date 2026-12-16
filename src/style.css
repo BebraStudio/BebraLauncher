@@ -272,3 +272,13 @@ html[data-theme="light"] .support-note{background:#edf4fc;border-color:#d4e1f0}
 html[data-theme="light"] .support-note b{color:#1b2d48}
 html[data-theme="light"] .support-note small{color:#647791}
 @media(max-width:620px){.support-hero{align-items:flex-start;flex-direction:column}.support-server-card{align-items:flex-start;flex-direction:column}.support-server-card button{width:100%}.support-site-link{width:100%;box-sizing:border-box}}
+
+
+/* BebraLauncher 1.1.0 — updater download progress */
+.update-progress{margin-top:18px;padding:13px 14px;border:1px solid #2b4564;border-radius:10px;background:#0d192b}
+.update-progress-track{height:7px;overflow:hidden;border-radius:8px;background:#263b58}
+.update-progress-fill{height:100%;border-radius:8px;background:linear-gradient(90deg,#247de5,#9b5de5);transition:width .2s ease}
+.update-progress small{display:block;margin-top:8px;color:#9bb0cb;font-size:10px}
+html[data-theme="light"] .update-progress{background:#f5f8fc;border-color:#dce5f0}
+html[data-theme="light"] .update-progress-track{background:#dce5f0}
+html[data-theme="light"] .update-progress small{color:#647791}
