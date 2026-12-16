@@ -83,6 +83,12 @@ export default function App() {
   const [checkingModUpdates, setCheckingModUpdates] = useState(false);
   const [modUpdateStatus, setModUpdateStatus] = useState("Нажми кнопку, чтобы проверить обновления.");
   const [updatingMod, setUpdatingMod] = useState("");
+  const [availableUpdate, setAvailableUpdate] = useState<string | null>(null);
+  const [showUpdateDialog, setShowUpdateDialog] = useState(false);
+  const [updateDownloaded, setUpdateDownloaded] = useState(false);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [updateError, setUpdateError] = useState("");
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("bebra-theme", theme); }, [theme]);
   useEffect(() => { if (profile) localStorage.setItem("bebra-active-profile", profile); }, [profile]);
@@ -104,6 +110,10 @@ export default function App() {
       if (value.status === "error") setNotice(value.message);
     });
     const offLog = window.bebra.onLog(value => setRecentLogs(current => [...current.slice(-99), value]));
+    const offUpdateAvailable = window.bebra.onUpdateAvailable(value => { setAvailableUpdate(value.version); setShowUpdateDialog(true); setUpdateDownloaded(false); setUpdateError(""); });
+    const offUpdateProgress = window.bebra.onUpdateProgress(value => { setUpdateProgress(value.percent); setUpdateBusy(true); });
+    const offUpdateDownloaded = window.bebra.onUpdateDownloaded(value => { setAvailableUpdate(value.version); setUpdateDownloaded(true); setUpdateBusy(false); setUpdateProgress(100); setShowUpdateDialog(true); });
+    const offUpdateError = window.bebra.onUpdateError(value => { setUpdateError(value.message); setUpdateBusy(false); setShowUpdateDialog(true); });
     const offProgress = window.bebra.onProgress(value => {
       if (value.total > 0) { const percent = Math.max(0, Math.min(100, Math.round(value.task / value.total * 100))); setProgressPercent(percent); setProgress(`${formatMinecraftProgressType(value.type)}: ${percent}%`); }
       else { setProgressPercent(null); setProgress(formatMinecraftProgressType(value.type)); }
@@ -111,7 +121,7 @@ export default function App() {
     void refreshVersions();
     void loadRuntimeSettings();
     void loadProfiles();
-    return () => { offStatus(); offProgress(); offLog(); };
+    return () => { offStatus(); offProgress(); offLog(); offUpdateAvailable(); offUpdateProgress(); offUpdateDownloaded(); offUpdateError(); };
   }, []);
 
   async function loadProfiles() {
@@ -153,6 +163,23 @@ export default function App() {
       setRuntime(updated);
       setNotice(`Java найдена: ${updated.javaVersion}.`);
     } catch (error) { setNotice(String(error)); }
+  }
+
+  async function checkLauncherUpdates() {
+    setUpdateError("");
+    try { await window.bebra.checkForUpdates(); setNotice("Проверяем обновления BebraLauncher…"); }
+    catch (error) { setUpdateError(String(error)); setShowUpdateDialog(true); }
+  }
+
+  async function downloadLauncherUpdate() {
+    setUpdateBusy(true); setUpdateError(""); setUpdateProgress(0);
+    try { await window.bebra.downloadUpdate(); }
+    catch (error) { setUpdateBusy(false); setUpdateError(String(error)); }
+  }
+
+  async function installLauncherUpdate() {
+    try { await window.bebra.installUpdate(); }
+    catch (error) { setUpdateError(String(error)); }
   }
 
   async function openLogs() {
@@ -561,6 +588,7 @@ export default function App() {
       </section>}
       {tab === "news" && <section className="content-panel"><div className="eyebrow">ОБНОВЛЕНИЯ</div><h2>Новости</h2><div className="news-card"><div className="news-date">15 ДЕКАБРЯ 2026 • РЕЛИЗ 1.0.0</div><h3>Первый официальный релиз BebraLauncher!</h3><p>BebraLauncher 1.0.0 — первый официальный релиз лаунчера BebraCraft. Спасибо всем, кто следил за разработкой и помогал проекту стать лучше. Это только начало — впереди новые обновления и возможности!</p></div><div className="news-card"><div className="news-date">08 ДЕКАБРЯ 2026 • DEVLOG 002</div><h3>BebraLauncher учится запускать Minecraft</h3><p>Добавлен первый этап установки и запуска чистого Minecraft Java Edition с локальным офлайн-ником.</p></div></section>}
       {tab === "settings" && <section className="content-panel"><div className="eyebrow">АККАУНТ И НАСТРОЙКИ</div><h2>Настройки лаунчера</h2><div className="setting-row theme-setting"><div><b>Оформление лаунчера</b><small>Выбери тему. Настройка сохраняется после перезапуска.</small></div><div className="theme-switch"><button className={theme === "dark" ? "selected" : ""} onClick={() => setTheme("dark")}><Moon size={15}/> Тёмная</button><button className={theme === "light" ? "selected" : ""} onClick={() => setTheme("light")}><Sun size={15}/> Светлая</button></div></div>
+      <div className="setting-row"><div><b>Обновления BebraLauncher</b><small>Лаунчер автоматически проверяет новые стабильные версии при запуске.</small></div><button className="secondary-button" onClick={() => void checkLauncherUpdates()}>Проверить обновления</button></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Java Runtime</b><small>{runtime.javaVersion}</small></div><span className={`tag ${runtime.javaPath ? "" : "tag-warning"}`}>{runtime.javaPath ? "ГОТОВА" : "НЕ НАЙДЕНА"}</span></div><div className="runtime-path">{runtime.javaPath || "Java не выбрана. Minecraft не сможет запуститься."}</div><div className="runtime-actions"><button className="secondary-button" onClick={() => void detectJava()}>Найти автоматически</button><button className="secondary-button" onClick={() => void chooseJava()}><FolderOpen size={15}/> Выбрать Java…</button></div><small className="runtime-hint">На Windows лаунчер использует javaw.exe, чтобы не открывать отдельное чёрное окно Java. Если выбрать java.exe, лаунчер автоматически попробует найти соседний javaw.exe.</small></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Оперативная память Minecraft</b><small>Всего обнаружено в системе: {runtime.totalRam} ГБ. Рекомендуется оставить Windows не менее 1 ГБ.</small></div></div><div className="ram-controls"><label>Минимум, ГБ<input type="number" min="1" max={Math.max(1, runtime.totalRam - 1)} value={runtime.minRam} onChange={e => setRuntime(v => ({ ...v, minRam: Number(e.target.value) }))}/></label><label>Максимум, ГБ<input type="number" min={runtime.minRam} max={Math.max(1, runtime.totalRam - 1)} value={runtime.maxRam} onChange={e => setRuntime(v => ({ ...v, maxRam: Number(e.target.value) }))}/></label><button className="primary-small" disabled={savingRuntime} onClick={() => void saveRamSettings()}>{savingRuntime ? "СОХРАНЕНИЕ…" : "СОХРАНИТЬ RAM"}</button></div><small className="runtime-hint">Изменение применяется при следующем запуске Minecraft. Не выделяй игре всю память компьютера.</small></div>
       <div className="setting-row"><div><b>Папка Minecraft</b><small>Можно указать существующую .minecraft — миры и моды останутся на месте</small></div><button className="secondary-button" onClick={() => void chooseMinecraftDirectory()}><FolderOpen size={15}/> Выбрать папку</button></div>
@@ -568,6 +596,26 @@ export default function App() {
       <div className="setting-row"><div><b>Журнал событий</b><small>Логи запуска, ошибки и сообщения Minecraft. Последних сообщений в памяти: {recentLogs.length}</small></div><div className="log-actions"><button className="secondary-button" onClick={() => void openLogs()}><FileText size={15}/> Открыть лог</button><button className="secondary-button" onClick={() => void showLogFolder()}><FolderOpen size={15}/> Папка логов</button></div></div>
       <div className="log-preview">{recentLogs.length ? recentLogs.slice(-8).map((line, index) => <div key={`${index}-${line}`}>{line}</div>) : <span>Сообщения Minecraft появятся здесь после запуска игры.</span>}</div>
       </section>}
+      {showUpdateDialog && (availableUpdate || updateError) && <div className="skinmod-overlay">
+        <section className="skinmod-dialog update-dialog" role="dialog" aria-modal="true" aria-labelledby="update-title">
+          <div className="eyebrow">BEBRA STUDIO • ОБНОВЛЕНИЕ</div>
+          <h2 id="update-title">{updateDownloaded ? "Обновление готово!" : availableUpdate ? "Вышла новая версия BebraLauncher" : "Не удалось проверить обновления"}</h2>
+          <p>{updateDownloaded
+            ? `Версия ${availableUpdate} скачана. Перезапусти лаунчер, чтобы завершить установку.`
+            : availableUpdate
+              ? `Доступна версия ${availableUpdate}. Установщик загрузит её и подготовит к установке. Текущие игровые миры и сборки останутся на месте.`
+              : "Попробуй проверить обновления позже."}</p>
+          {updateBusy && <div className="update-progress"><div className="update-progress-track"><div className="update-progress-fill" style={{width: `${updateProgress ?? 0}%`}}/></div><small>Загрузка обновления: {updateProgress ?? 0}%</small></div>}
+          {updateError && <div className="skinmod-note">Ошибка: {updateError}</div>}
+          <div className="skinmod-actions">
+            {!updateDownloaded && <button className="secondary-button" disabled={updateBusy} onClick={() => setShowUpdateDialog(false)}>Позже</button>}
+            {updateDownloaded
+              ? <button className="primary-small" onClick={() => void installLauncherUpdate()}>Перезапустить и установить</button>
+              : availableUpdate && <button className="primary-small" disabled={updateBusy} onClick={() => void downloadLauncherUpdate()}>{updateBusy ? "ЗАГРУЗКА…" : "Скачать обновление"}</button>}
+            {!availableUpdate && <button className="secondary-button" onClick={() => setShowUpdateDialog(false)}>Закрыть</button>}
+          </div>
+        </section>
+      </div>}
       {skinModPrompt && <div className="skinmod-overlay">
         <section className="skinmod-dialog" role="dialog" aria-modal="true" aria-labelledby="skinmod-title">
           <div className="eyebrow">BEBRA STUDIO • НЕОБЯЗАТЕЛЬНЫЙ МОД</div>
