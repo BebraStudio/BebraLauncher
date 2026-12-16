@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { randomUUID, createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { Client, Authenticator } from "minecraft-launcher-core";
+import { autoUpdater } from "electron-updater";
 import { searchModrinth, getModrinthProjectDetails, installModrinthProject, listInstalledMods, removeInstalledMod, listModrinthVersions, checkModrinthUpdates, updateInstalledMod, type ModrinthLoader } from "./modrinth";
 import { listSkins, importSkin, updateSkinModel, deleteSkin, getActiveSkinId, setActiveSkinId, getActiveSkinForLaunch } from "./skins";
 
@@ -709,6 +710,51 @@ function createWindow() {
   });
   writeLog("INFO", "Окно BebraLauncher создано.");
 }
+
+
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = false;
+autoUpdater.allowPrerelease = false;
+autoUpdater.allowDowngrade = false;
+
+autoUpdater.on("checking-for-update", () => {
+  writeLog("INFO", "Проверяем наличие обновлений BebraLauncher.");
+  send("launcher:update-status", { status: "checking" });
+});
+autoUpdater.on("update-available", info => {
+  writeLog("INFO", `Доступно обновление BebraLauncher ${info.version}.`);
+  send("launcher:update-available", { version: info.version });
+});
+autoUpdater.on("update-not-available", info => {
+  writeLog("INFO", `Обновлений нет. Установлена последняя версия ${info.version}.`);
+  send("launcher:update-status", { status: "up-to-date", version: info.version });
+});
+autoUpdater.on("download-progress", progress => {
+  send("launcher:update-progress", {
+    percent: Math.max(0, Math.min(100, Math.round(progress.percent))),
+    transferred: progress.transferred,
+    total: progress.total
+  });
+});
+autoUpdater.on("update-downloaded", info => {
+  writeLog("INFO", `Обновление ${info.version} скачано и готово к установке.`);
+  send("launcher:update-downloaded", { version: info.version });
+});
+autoUpdater.on("error", error => {
+  writeLog("ERROR", `Ошибка автообновления: ${error.message}`);
+  send("launcher:update-error", { message: error.message });
+});
+
+ipcMain.handle("launcher:download-update", async event => {
+  assertTrustedSender(event);
+  await autoUpdater.downloadUpdate();
+  return { ok: true };
+});
+ipcMain.handle("launcher:install-update", event => {
+  assertTrustedSender(event);
+  autoUpdater.quitAndInstall(false, true);
+  return { ok: true };
+});
 
 ipcMain.handle("launcher:open-logs", async (event) => {
   assertTrustedSender(event);
@@ -1412,6 +1458,14 @@ ipcMain.handle("minecraft:stop", async (event) => {
 app.whenReady().then(() => {
   writeLog("INFO", `BebraLauncher ${app.getVersion()} запущен.`);
   createWindow();
+  mainWindow?.webContents.once("did-finish-load", () => {
+    if (!app.isPackaged) return;
+    setTimeout(() => {
+      void autoUpdater.checkForUpdates().catch(error => {
+        writeLog("ERROR", `Не удалось проверить обновления: ${error instanceof Error ? error.message : String(error)}`);
+      });
+    }, 2500);
+  });
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 process.on("unhandledRejection", reason => {
