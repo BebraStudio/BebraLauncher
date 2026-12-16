@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import SkinManager from "./SkinManager";
-import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText, Search, Package, Trash2, Sun, Moon, ArrowLeft, ExternalLink } from "lucide-react";
+import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText, Search, Package, Trash2, Sun, Moon, ArrowLeft, ExternalLink, HeartHandshake, Copy } from "lucide-react";
 
-type Tab = "home" | "instances" | "mods" | "versions" | "skins" | "news" | "settings";
+type Tab = "home" | "instances" | "mods" | "versions" | "skins" | "news" | "support" | "settings";
 const nav = [
   { id: "home" as const, label: "Главная", icon: Home },
   { id: "instances" as const, label: "Мои сборки", icon: Layers3 },
@@ -10,6 +10,7 @@ const nav = [
   { id: "versions" as const, label: "Версии", icon: Download },
   { id: "skins" as const, label: "Скины", icon: Shirt },
   { id: "news" as const, label: "Новости", icon: Newspaper },
+  { id: "support" as const, label: "Поддержите нас", icon: HeartHandshake },
   { id: "settings" as const, label: "Настройки", icon: Settings }
 ];
 
@@ -473,7 +474,7 @@ export default function App() {
       <div className="brand"><div className="brand-mark">B</div><div><strong>BEBRA<span>LAUNCHER</span></strong><small>PLAY YOUR WAY</small></div></div>
       <div className="nav-caption">МЕНЮ</div>
       <nav>{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${tab === item.id ? "active" : ""}`} onClick={() => setTab(item.id)}><Icon size={18}/><span>{item.label}</span></button>; })}</nav>
-      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 1.0.0 • MODRINTH</small></div>
+      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 1.1.0 • MODRINTH</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><div className="eyebrow">BEBRACRAFT PROJECT</div><h1>{title}</h1></div><div className="top-actions"><div className="account-chip"><div className="avatar">{nickname.slice(0,1).toUpperCase()}</div><div><b>{nickname}</b><small>Офлайн-профиль</small></div><ChevronDown size={15}/></div></div></header>
@@ -543,6 +544,21 @@ export default function App() {
       </section>}
       {tab === "versions" && <section className="content-panel"><div className="eyebrow">БИБЛИОТЕКА MINECRAFT</div><h2>Версии игры</h2><p>Список релизов загружается из официального манифеста Mojang. Выбор версии доступен на главной странице.</p><button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Загрузка…" : "Обновить список"}</button><div className="feature-list"><div><b>{versions.length} релизов</b><small>Получено из манифеста Mojang</small></div><div><b>{version}</b><small>Сейчас выбрана</small></div></div></section>}
       {tab === "skins" && <SkinManager />}
+      {tab === "support" && <section className="content-panel support-page">
+        <div className="eyebrow">BEBRA STUDIO • НАШ ПРОЕКТ</div>
+        <h2>Поддержите нас</h2>
+        <p> BebraLauncher создан командой Bebra Studio. А ещё у нас есть собственный Minecraft-сервер BebraCraft — будем рады видеть тебя в игре!</p>
+        <div className="support-hero">
+          <div className="support-mark">B</div>
+          <div><span className="support-kicker">MINECRAFT JAVA SERVER</span><h3>BebraCraft</h3><p>Заходи на сервер, исследуй мир и играй вместе с сообществом.</p></div>
+        </div>
+        <div className="support-server-card">
+          <div><small>АДРЕС СЕРВЕРА</small><b>play.bebracraft.ru</b></div>
+          <button className="primary-small" onClick={() => { void navigator.clipboard.writeText("play.bebracraft.ru").then(() => setNotice("Адрес play.bebracraft.ru скопирован!")).catch(() => setNotice("Не удалось скопировать адрес. Выдели его и скопируй вручную.")); }}><Copy size={14}/> КОПИРОВАТЬ IP</button>
+        </div>
+        <a className="support-site-link" href="https://bebracraft.ru" target="_blank" rel="noreferrer"><ExternalLink size={16}/> Открыть сайт BebraCraft</a>
+        <div className="support-note"><HeartHandshake size={18}/><span><b>Спасибо, что поддерживаешь проект!</b><small>Даже просто играя на сервере и рассказывая о нём друзьям, ты помогаешь BebraCraft развиваться.</small></span></div>
+      </section>}
       {tab === "news" && <section className="content-panel"><div className="eyebrow">ОБНОВЛЕНИЯ</div><h2>Новости</h2><div className="news-card"><div className="news-date">15 ДЕКАБРЯ 2026 • РЕЛИЗ 1.0.0</div><h3>Первый официальный релиз BebraLauncher!</h3><p>BebraLauncher 1.0.0 — первый официальный релиз лаунчера BebraCraft. Спасибо всем, кто следил за разработкой и помогал проекту стать лучше. Это только начало — впереди новые обновления и возможности!</p></div><div className="news-card"><div className="news-date">08 ДЕКАБРЯ 2026 • DEVLOG 002</div><h3>BebraLauncher учится запускать Minecraft</h3><p>Добавлен первый этап установки и запуска чистого Minecraft Java Edition с локальным офлайн-ником.</p></div></section>}
       {tab === "settings" && <section className="content-panel"><div className="eyebrow">АККАУНТ И НАСТРОЙКИ</div><h2>Настройки лаунчера</h2><div className="setting-row theme-setting"><div><b>Оформление лаунчера</b><small>Выбери тему. Настройка сохраняется после перезапуска.</small></div><div className="theme-switch"><button className={theme === "dark" ? "selected" : ""} onClick={() => setTheme("dark")}><Moon size={15}/> Тёмная</button><button className={theme === "light" ? "selected" : ""} onClick={() => setTheme("light")}><Sun size={15}/> Светлая</button></div></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Java Runtime</b><small>{runtime.javaVersion}</small></div><span className={`tag ${runtime.javaPath ? "" : "tag-warning"}`}>{runtime.javaPath ? "ГОТОВА" : "НЕ НАЙДЕНА"}</span></div><div className="runtime-path">{runtime.javaPath || "Java не выбрана. Minecraft не сможет запуститься."}</div><div className="runtime-actions"><button className="secondary-button" onClick={() => void detectJava()}>Найти автоматически</button><button className="secondary-button" onClick={() => void chooseJava()}><FolderOpen size={15}/> Выбрать Java…</button></div><small className="runtime-hint">На Windows лаунчер использует javaw.exe, чтобы не открывать отдельное чёрное окно Java. Если выбрать java.exe, лаунчер автоматически попробует найти соседний javaw.exe.</small></div>
@@ -565,7 +581,7 @@ export default function App() {
           </div>
         </section>
       </div>}
-      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 1.0.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
+      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 1.1.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
     </main>
   </div>;
 }
