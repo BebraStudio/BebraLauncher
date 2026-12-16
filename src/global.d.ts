@@ -5,6 +5,14 @@ declare global {
     bebra: {
       appName: string;
       version: string;
+      checkForUpdates: () => Promise<unknown>;
+      downloadUpdate: () => Promise<{ ok: boolean }>;
+      installUpdate: () => Promise<{ ok: boolean }>;
+      onUpdateAvailable: (callback: (value: { version: string }) => void) => () => void;
+      onUpdateProgress: (callback: (value: { percent: number; transferred: number; total: number }) => void) => () => void;
+      onUpdateDownloaded: (callback: (value: { version: string }) => void) => () => void;
+      onUpdateError: (callback: (value: { message: string }) => void) => () => void;
+      onUpdateStatus: (callback: (value: { status: string; version?: string }) => void) => () => void;
       getProfiles: () => Promise<Array<{ id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string }>>;
       chooseImportSource: () => Promise<{ canceled: boolean; path?: string; versions?: Array<{ id: string; gameVersion: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string }> }> ;
       importMinecraftProfile: (input: { name: string; versionId: string }) => Promise<{ id: string; name: string; version: string; loader: "vanilla" | "fabric" | "forge" | "neoforge" | "unknown"; loaderVersion?: string; loaderProfileId?: string; directory: string; createdAt: string }>;
