@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("bebra", {
   appName: "BebraLauncher",
-  version: "1.0.0",
+  version: "1.1.0",
   getProfiles: () => ipcRenderer.invoke("profiles:list"),
   createProfile: (input: { name: string; version: string }) => ipcRenderer.invoke("profiles:create", input),
   chooseImportSource: () => ipcRenderer.invoke("profiles:choose-import-source"),
@@ -37,6 +37,34 @@ contextBridge.exposeInMainWorld("bebra", {
   chooseMinecraftDirectory: () => ipcRenderer.invoke("minecraft:choose-directory"),
   launchMinecraft: (input: { nickname: string; profileId: string }) => ipcRenderer.invoke("minecraft:launch", input),
   stopMinecraft: () => ipcRenderer.invoke("minecraft:stop"),
+  checkForUpdates: () => ipcRenderer.invoke("launcher:check-updates"),
+  downloadUpdate: () => ipcRenderer.invoke("launcher:download-update"),
+  installUpdate: () => ipcRenderer.invoke("launcher:install-update"),
+  onUpdateAvailable: (callback: (value: { version: string }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, value: { version: string }) => callback(value);
+    ipcRenderer.on("launcher:update-available", listener);
+    return () => ipcRenderer.removeListener("launcher:update-available", listener);
+  },
+  onUpdateProgress: (callback: (value: { percent: number; transferred: number; total: number }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, value: { percent: number; transferred: number; total: number }) => callback(value);
+    ipcRenderer.on("launcher:update-progress", listener);
+    return () => ipcRenderer.removeListener("launcher:update-progress", listener);
+  },
+  onUpdateDownloaded: (callback: (value: { version: string }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, value: { version: string }) => callback(value);
+    ipcRenderer.on("launcher:update-downloaded", listener);
+    return () => ipcRenderer.removeListener("launcher:update-downloaded", listener);
+  },
+  onUpdateError: (callback: (value: { message: string }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, value: { message: string }) => callback(value);
+    ipcRenderer.on("launcher:update-error", listener);
+    return () => ipcRenderer.removeListener("launcher:update-error", listener);
+  },
+  onUpdateStatus: (callback: (value: { status: string; version?: string }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, value: { status: string; version?: string }) => callback(value);
+    ipcRenderer.on("launcher:update-status", listener);
+    return () => ipcRenderer.removeListener("launcher:update-status", listener);
+  },
   openLogs: () => ipcRenderer.invoke("launcher:open-logs"),
   showLogFolder: () => ipcRenderer.invoke("launcher:show-log-folder"),
   onStatus: (callback: (value: { status: string; message: string }) => void) => {
