@@ -675,9 +675,9 @@ function createWindow() {
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     writeLog("ERROR", `Не удалось загрузить интерфейс: код ${errorCode}; ${errorDescription}; URL ${validatedURL}; mainFrame=${isMainFrame}.`);
   });
-  mainWindow.webContents.on("console-message", (_event, details) => {
-    const level = details.level >= 2 ? "ERROR" : "WARN";
-    writeLog(level, `Renderer console [${details.sourceId}:${details.lineNumber}]: ${details.message}`);
+  mainWindow.webContents.on("console-message", (_event, level, message, line, sourceId) => {
+    const logLevel = level >= 2 ? "ERROR" : "WARN";
+    writeLog(logLevel, `Renderer console [${sourceId}:${line}]: ${message}`);
   });
   mainWindow.webContents.on("dom-ready", () => writeLog("INFO", "DOM интерфейса готов."));
   mainWindow.webContents.on("did-finish-load", () => writeLog("INFO", "Интерфейс полностью загружен."));
