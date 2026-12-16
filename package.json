@@ -57,7 +57,10 @@
         "from": "build/icon.png",
         "to": "icon.png"
       }
-    ]
+    ],
+    "directories": {
+      "output": "release"
+    }
   },
   "author": "Bebra Studio"
 }
