@@ -1,6 +1,6 @@
 {
   "name": "bebralauncher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "BebraLauncher - Minecraft Java launcher",
   "main": "dist-electron/main.js",
@@ -15,7 +15,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "minecraft-launcher-core": "^3.18.1",
-    "skinview3d": "^3.4.2"
+    "skinview3d": "^3.4.2",
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
@@ -60,7 +61,15 @@
     ],
     "directories": {
       "output": "release"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "BebraStudio",
+        "repo": "BebraLauncher",
+        "releaseType": "release"
+      }
+    ]
   },
   "author": "Bebra Studio"
 }
