@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import SkinManager from "./SkinManager";
-import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText, Search, Package, Trash2, Sun, Moon, ArrowLeft, ExternalLink, HeartHandshake, Copy } from "lucide-react";
+import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText, Search, Package, Trash2, Sun, Moon, ArrowLeft, ExternalLink, HeartHandshake, Copy, UserRound, Check } from "lucide-react";
 
 type Tab = "home" | "instances" | "mods" | "versions" | "skins" | "news" | "support" | "settings";
 const nav = [
@@ -51,7 +51,46 @@ export default function App() {
   const [installLoader, setInstallLoader] = useState<"fabric" | "forge" | "neoforge">("fabric");
   const [loaderVersion, setLoaderVersion] = useState("");
   const [installingLoader, setInstallingLoader] = useState(false);
-  const [nickname, setNickname] = useState(() => localStorage.getItem("bebra-nickname") || "Player123");
+  type OfflineAccount = { id: string; name: string; type: "offline" };
+  const [offlineAccounts, setOfflineAccounts] = useState<OfflineAccount[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("bebra-offline-accounts") || "null");
+      if (Array.isArray(saved) && saved.length && saved.every(item => item && typeof item.id === "string" && typeof item.name === "string" && item.type === "offline")) return saved;
+    } catch { /* Переносим старый одиночный ник в новый список аккаунтов. */ }
+    const legacyNickname = localStorage.getItem("bebra-nickname") || "Player123";
+    return [{ id: crypto.randomUUID(), name: legacyNickname, type: "offline" }];
+  });
+  const [activeAccountId, setActiveAccountId] = useState(() => localStorage.getItem("bebra-active-account") || "");
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [newOfflineNickname, setNewOfflineNickname] = useState("");
+  const [accountError, setAccountError] = useState("");
+  const activeAccount = offlineAccounts.find(item => item.id === activeAccountId) || offlineAccounts[0];
+  const nickname = activeAccount?.name || "";
+  function updateActiveAccountName(value: string) {
+    if (!activeAccount) return;
+    setOfflineAccounts(current => current.map(item => item.id === activeAccount.id ? { ...item, name: value } : item));
+  }
+  function addOfflineAccount() {
+    const name = newOfflineNickname.trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) { setAccountError("Ник: 3–16 символов, только латинские буквы, цифры и _."); return; }
+    if (offlineAccounts.some(item => item.name.toLowerCase() === name.toLowerCase())) { setAccountError("Аккаунт с таким ником уже добавлен."); return; }
+    const created = { id: crypto.randomUUID(), name, type: "offline" as const };
+    setOfflineAccounts(current => [...current, created]);
+    setActiveAccountId(created.id);
+    setNewOfflineNickname("");
+    setAccountError("");
+    setAccountMenuOpen(false);
+    setNotice(`Добавлен офлайн-аккаунт «${name}».`);
+  }
+  function removeOfflineAccount(id: string) {
+    if (offlineAccounts.length <= 1) { setAccountError("Нельзя удалить последний аккаунт."); return; }
+    const target = offlineAccounts.find(item => item.id === id);
+    if (!target || !window.confirm(`Удалить офлайн-аккаунт «${target.name}» из лаунчера?`)) return;
+    const remaining = offlineAccounts.filter(item => item.id !== id);
+    setOfflineAccounts(remaining);
+    if (activeAccountId === id) setActiveAccountId(remaining[0].id);
+    setAccountError("");
+  }
   const [version, setVersion] = useState("1.20.4");
   const [versions, setVersions] = useState<string[]>(["1.20.4"]);
   const [loadingVersions, setLoadingVersions] = useState(false);
@@ -92,7 +131,14 @@ export default function App() {
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("bebra-theme", theme); }, [theme]);
   useEffect(() => { if (profile) localStorage.setItem("bebra-active-profile", profile); }, [profile]);
-  useEffect(() => { localStorage.setItem("bebra-nickname", nickname); }, [nickname]);
+  useEffect(() => {
+    localStorage.setItem("bebra-offline-accounts", JSON.stringify(offlineAccounts));
+    if (activeAccount && activeAccountId !== activeAccount.id) setActiveAccountId(activeAccount.id);
+    if (activeAccount) {
+      localStorage.setItem("bebra-active-account", activeAccount.id);
+      localStorage.setItem("bebra-nickname", activeAccount.name);
+    }
+  }, [offlineAccounts, activeAccount, activeAccountId]);
   useEffect(() => {
     if (tab === "mods" && profile) void loadInstalledMods(profile);
   }, [tab, profile]);
@@ -501,15 +547,15 @@ export default function App() {
       <div className="brand"><div className="brand-mark">B</div><div><strong>BEBRA<span>LAUNCHER</span></strong><small>PLAY YOUR WAY</small></div></div>
       <div className="nav-caption">МЕНЮ</div>
       <nav>{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${tab === item.id ? "active" : ""}`} onClick={() => setTab(item.id)}><Icon size={18}/><span>{item.label}</span></button>; })}</nav>
-      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 1.1.0 • MODRINTH</small></div>
+      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 1.2.0 • MODRINTH</small></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><div className="eyebrow">BEBRACRAFT PROJECT</div><h1>{title}</h1></div><div className="top-actions"><div className="account-chip"><div className="avatar">{nickname.slice(0,1).toUpperCase()}</div><div><b>{nickname}</b><small>Офлайн-профиль</small></div><ChevronDown size={15}/></div></div></header>
+      <header className="topbar"><div><div className="eyebrow">BEBRACRAFT PROJECT</div><h1>{title}</h1></div><div className="top-actions account-area"><button className="account-chip" onClick={() => { setAccountMenuOpen(value => !value); setAccountError(""); }} aria-expanded={accountMenuOpen}><div className="avatar">{nickname.slice(0,1).toUpperCase()}</div><div><b>{nickname}</b><small>Офлайн-профиль</small></div><ChevronDown size={15}/></button>{accountMenuOpen && <div className="account-menu"><div className="account-menu-heading">МОИ АККАУНТЫ</div>{offlineAccounts.map(item => <div className={`account-menu-row ${activeAccount?.id === item.id ? "active" : ""}`} key={item.id}><button className="account-select" onClick={() => { setActiveAccountId(item.id); setAccountMenuOpen(false); setAccountError(""); }}><UserRound size={15}/><span>{item.name}<small>Офлайн-профиль</small></span>{activeAccount?.id === item.id && <Check size={15}/>}</button><button className="account-remove" title={`Удалить ${item.name}`} onClick={() => removeOfflineAccount(item.id)}><Trash2 size={14}/></button></div>)}<div className="account-add"><div className="account-menu-heading">ДОБАВИТЬ ОФЛАЙН-АККАУНТ</div><input value={newOfflineNickname} maxLength={16} onChange={event => { setNewOfflineNickname(event.target.value); setAccountError(""); }} onKeyDown={event => { if (event.key === "Enter") addOfflineAccount(); }} placeholder="Например, BebraPlayer"/><button className="primary-small" onClick={addOfflineAccount}><Plus size={14}/> Добавить аккаунт</button>{accountError && <small className="account-error">{accountError}</small>}</div></div>}</div></header>
       {tab === "home" && <>
         <section className="hero"><div className="hero-glow"/><div className="hero-copy"><div className="pill"><Sparkles size={13}/> ТВОЙ МИР — ТВОИ ПРАВИЛА</div><h2>Время играть.<br/><span>Твой Minecraft.</span></h2><p>Выбери сборку — BebraLauncher запустит Minecraft в её собственном каталоге. Миры, настройки и будущие моды разных сборок не смешиваются.</p>
-          <div className="launch-controls"><label>ОФЛАЙН-НИК<input value={nickname} maxLength={16} onChange={e => setNickname(e.target.value)} placeholder="Например, Player123"/></label><label>ВЕРСИЯ MINECRAFT<select value={profiles.find(item => item.id === profile)?.version || version} disabled={profiles.find(item => item.id === profile)?.loader !== "vanilla"} onChange={e => { setVersion(e.target.value); if (profile) void changeProfileVersion(profile, e.target.value); }}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></label></div>
+          <div className="launch-controls"><label>ОФЛАЙН-НИК<input value={nickname} maxLength={16} onChange={e => updateActiveAccountName(e.target.value)} placeholder="Например, Player123"/></label><label>ВЕРСИЯ MINECRAFT<select value={profiles.find(item => item.id === profile)?.version || version} disabled={profiles.find(item => item.id === profile)?.loader !== "vanilla"} onChange={e => { setVersion(e.target.value); if (profile) void changeProfileVersion(profile, e.target.value); }}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></label></div>
           <div className="hero-buttons">{gameRunning ? <button className="play-button stop-button" disabled={stoppingGame} onClick={() => void stopGame()}><StopCircle size={18}/> {stoppingGame ? "ЗАВЕРШЕНИЕ…" : "ОСТАНОВИТЬ ИГРУ"}</button> : <button className="play-button" disabled={launching} onClick={() => void launchGame()}><Play size={18} fill="currentColor"/> {launching ? "ЗАПУСК…" : "ИГРАТЬ"}</button>}<button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Обновление…" : "Обновить версии"}</button></div>
-        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><img className="shlepa-minecart" src="https://i.postimg.cc/HxWRhy9X/shlepa-v-vagonetke-no-bg-preview-%28carve-photos%29.png" alt="Шлёпа в майнкрафтовской вагонетке"/><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>1.1.0</span></div></section>
+        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><img className="shlepa-minecart" src="https://i.postimg.cc/HxWRhy9X/shlepa-v-vagonetke-no-bg-preview-%28carve-photos%29.png" alt="Шлёпа в майнкрафтовской вагонетке"/><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>1.2.0</span></div></section>
         <div className="launch-status"><b>{status}</b><span>{progress || "Уже имеющиеся игровые файлы будут переиспользованы; недостающие лаунчер докачает."}</span>{launching && <div className="launch-progress-track"><div className="launch-progress-fill" style={{ width: `${progressPercent ?? 0}%` }}/></div>}</div>
         <div className="minecraft-location"><div><b>Папка Minecraft</b><small>{minecraftDirectory?.path || "Определяем расположение…"}</small><em>{minecraftDirectory?.exists ? `Найдено папок версий: ${minecraftDirectory.installedVersions.length}` : "Папка пока не найдена — будет создана при запуске"}</em></div><button className="secondary-button" onClick={() => void chooseMinecraftDirectory()}><FolderOpen size={15}/> Выбрать папку</button></div>
         <div className="section-heading"><div><div className="eyebrow">БЫСТРЫЙ ДОСТУП</div><h3>Твоя игровая зона</h3></div><button className="text-button" onClick={() => setTab("instances")}>Все сборки <span>→</span></button></div>
@@ -592,7 +638,7 @@ export default function App() {
       <div className="runtime-card"><div className="runtime-heading"><div><b>Java Runtime</b><small>{runtime.javaVersion}</small></div><span className={`tag ${runtime.javaPath ? "" : "tag-warning"}`}>{runtime.javaPath ? "ГОТОВА" : "НЕ НАЙДЕНА"}</span></div><div className="runtime-path">{runtime.javaPath || "Java не выбрана. Minecraft не сможет запуститься."}</div><div className="runtime-actions"><button className="secondary-button" onClick={() => void detectJava()}>Найти автоматически</button><button className="secondary-button" onClick={() => void chooseJava()}><FolderOpen size={15}/> Выбрать Java…</button></div><small className="runtime-hint">На Windows лаунчер использует javaw.exe, чтобы не открывать отдельное чёрное окно Java. Если выбрать java.exe, лаунчер автоматически попробует найти соседний javaw.exe.</small></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Оперативная память Minecraft</b><small>Всего обнаружено в системе: {runtime.totalRam} ГБ. Рекомендуется оставить Windows не менее 1 ГБ.</small></div></div><div className="ram-controls"><label>Минимум, ГБ<input type="number" min="1" max={Math.max(1, runtime.totalRam - 1)} value={runtime.minRam} onChange={e => setRuntime(v => ({ ...v, minRam: Number(e.target.value) }))}/></label><label>Максимум, ГБ<input type="number" min={runtime.minRam} max={Math.max(1, runtime.totalRam - 1)} value={runtime.maxRam} onChange={e => setRuntime(v => ({ ...v, maxRam: Number(e.target.value) }))}/></label><button className="primary-small" disabled={savingRuntime} onClick={() => void saveRamSettings()}>{savingRuntime ? "СОХРАНЕНИЕ…" : "СОХРАНИТЬ RAM"}</button></div><small className="runtime-hint">Изменение применяется при следующем запуске Minecraft. Не выделяй игре всю память компьютера.</small></div>
       <div className="setting-row"><div><b>Папка Minecraft</b><small>Можно указать существующую .minecraft — миры и моды останутся на месте</small></div><button className="secondary-button" onClick={() => void chooseMinecraftDirectory()}><FolderOpen size={15}/> Выбрать папку</button></div>
-      <div className="setting-row"><div><b>Текущий каталог</b><small>{minecraftDirectory?.path || "Определяем…"}</small></div><span className="tag">{minecraftDirectory?.exists ? "НАЙДЕН" : "НОВЫЙ"}</span></div><div className="setting-row"><div><b>Игровой ник</b><small>3–16 символов: A–Z, 0–9 и _</small></div><input value={nickname} maxLength={16} onChange={e => setNickname(e.target.value)}/></div><div className="setting-row"><div><b>Активная сборка</b><small>Выбранный профиль лаунчера</small></div><select value={profile} onChange={e => { const selected = profiles.find(item => item.id === e.target.value); setProfile(e.target.value); if (selected) setVersion(selected.version); }}>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="setting-row"><div><b>Тип аккаунта</b><small>Локальный профиль без входа Microsoft</small></div><span className="tag">OFFLINE</span></div>
+      <div className="setting-row"><div><b>Текущий каталог</b><small>{minecraftDirectory?.path || "Определяем…"}</small></div><span className="tag">{minecraftDirectory?.exists ? "НАЙДЕН" : "НОВЫЙ"}</span></div><div className="setting-row"><div><b>Игровой ник</b><small>3–16 символов: A–Z, 0–9 и _</small></div><input value={nickname} maxLength={16} onChange={e => updateActiveAccountName(e.target.value)}/></div><div className="setting-row"><div><b>Активная сборка</b><small>Выбранный профиль лаунчера</small></div><select value={profile} onChange={e => { const selected = profiles.find(item => item.id === e.target.value); setProfile(e.target.value); if (selected) setVersion(selected.version); }}>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="setting-row"><div><b>Тип аккаунта</b><small>Локальный профиль без входа Microsoft</small></div><span className="tag">OFFLINE</span></div>
       <div className="setting-row"><div><b>Журнал событий</b><small>Логи запуска, ошибки и сообщения Minecraft. Последних сообщений в памяти: {recentLogs.length}</small></div><div className="log-actions"><button className="secondary-button" onClick={() => void openLogs()}><FileText size={15}/> Открыть лог</button><button className="secondary-button" onClick={() => void showLogFolder()}><FolderOpen size={15}/> Папка логов</button></div></div>
       <div className="log-preview">{recentLogs.length ? recentLogs.slice(-8).map((line, index) => <div key={`${index}-${line}`}>{line}</div>) : <span>Сообщения Minecraft появятся здесь после запуска игры.</span>}</div>
       </section>}
@@ -629,7 +675,7 @@ export default function App() {
           </div>
         </section>
       </div>}
-      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 1.1.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
+      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 1.2.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
     </main>
   </div>;
 }
