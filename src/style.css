@@ -241,3 +241,34 @@ html[data-theme="light"] .mod-version-select option{background:#fff;color:#1b2b4
   .hero-art{right:-64px;opacity:.48}
   .shlepa-minecart{width:205px;height:205px;left:26px;top:46px}
 }
+
+
+/* BebraLauncher 1.1.0 — BebraCraft support page */
+.support-page>p{max-width:680px;color:#9db2cf;font-size:12px;line-height:1.7}
+.support-hero{display:flex;align-items:center;gap:18px;margin:24px 0 14px;padding:22px;border:1px solid #315276;border-radius:15px;background:linear-gradient(120deg,#142b49,#172238 68%,#382332)}
+.support-mark{display:grid;place-items:center;width:68px;height:68px;flex-shrink:0;border-radius:19px;background:linear-gradient(145deg,#2563eb,#7c3aed 58%,#dc2626);color:white;font-size:36px;font-weight:900;box-shadow:0 10px 28px #050b1880}
+.support-kicker{font-size:9px;font-weight:800;letter-spacing:1.5px;color:#8db8ed}
+.support-hero h3{margin:5px 0;color:#f1f6ff;font-size:23px}
+.support-hero p{margin:0;color:#a8bdd8;font-size:11px;line-height:1.6}
+.support-server-card{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:17px 19px;border:1px solid #2b4566;border-radius:12px;background:#101f35}
+.support-server-card small,.support-server-card b{display:block}
+.support-server-card small{margin-bottom:7px;color:#829bbd;font-size:9px;font-weight:800;letter-spacing:1.2px}
+.support-server-card b{color:#f0f5ff;font-size:16px;letter-spacing:.3px}
+.support-server-card button,.support-site-link{display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.support-site-link{width:max-content;margin-top:13px;padding:11px 14px;border:1px solid #36577c;border-radius:9px;color:#9bc9ff;text-decoration:none;font-size:11px;font-weight:750}
+.support-site-link:hover{background:#183451;color:#fff}
+.support-note{display:flex;align-items:flex-start;gap:12px;margin-top:24px;padding:15px;border:1px solid #2b4564;border-radius:11px;background:#12243a;color:#9bc9ff}
+.support-note span,.support-note b,.support-note small{display:block}
+.support-note b{margin-bottom:5px;color:#e4efff;font-size:11px}
+.support-note small{color:#9bb0cb;font-size:10px;line-height:1.6}
+html[data-theme="light"] .support-page>p{color:#647791}
+html[data-theme="light"] .support-hero{background:linear-gradient(120deg,#e8f1ff,#f0f3fa 68%,#faedf0);border-color:#d4dfed}
+html[data-theme="light"] .support-hero h3{color:#1b2d48}
+html[data-theme="light"] .support-hero p{color:#647791}
+html[data-theme="light"] .support-server-card{background:#fff;border-color:#dce5f0}
+html[data-theme="light"] .support-server-card b{color:#1b2d48}
+html[data-theme="light"] .support-site-link{border-color:#cbd9ea;color:#245b98}
+html[data-theme="light"] .support-note{background:#edf4fc;border-color:#d4e1f0}
+html[data-theme="light"] .support-note b{color:#1b2d48}
+html[data-theme="light"] .support-note small{color:#647791}
+@media(max-width:620px){.support-hero{align-items:flex-start;flex-direction:column}.support-server-card{align-items:flex-start;flex-direction:column}.support-server-card button{width:100%}.support-site-link{width:100%;box-sizing:border-box}}
