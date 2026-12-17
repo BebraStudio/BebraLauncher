@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("bebra", {
   appName: "BebraLauncher",
-  version: "1.2.0",
+  version: "1.3.0",
   getProfiles: () => ipcRenderer.invoke("profiles:list"),
   createProfile: (input: { name: string; version: string }) => ipcRenderer.invoke("profiles:create", input),
   chooseImportSource: () => ipcRenderer.invoke("profiles:choose-import-source"),
@@ -36,7 +36,13 @@ contextBridge.exposeInMainWorld("bebra", {
   getMinecraftDirectory: () => ipcRenderer.invoke("minecraft:directory-info"),
   chooseMinecraftDirectory: () => ipcRenderer.invoke("minecraft:choose-directory"),
   launchMinecraft: (input: { nickname: string; profileId: string }) => ipcRenderer.invoke("minecraft:launch", input),
-  stopMinecraft: () => ipcRenderer.invoke("minecraft:stop"),
+  stopMinecraft: (input: { sessionId: string }) => ipcRenderer.invoke("minecraft:stop", input),
+  getGameSessions: () => ipcRenderer.invoke("minecraft:sessions"),
+  onGameSessions: (callback: (value: Array<{ id: string; nickname: string; profileName: string; status: "starting" | "running" }>) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, value: Array<{ id: string; nickname: string; profileName: string; status: "starting" | "running" }>) => callback(value);
+    ipcRenderer.on("minecraft:sessions", listener);
+    return () => ipcRenderer.removeListener("minecraft:sessions", listener);
+  },
   checkForUpdates: () => ipcRenderer.invoke("launcher:check-updates"),
   downloadUpdate: () => ipcRenderer.invoke("launcher:download-update"),
   installUpdate: () => ipcRenderer.invoke("launcher:install-update"),
@@ -67,8 +73,8 @@ contextBridge.exposeInMainWorld("bebra", {
   },
   openLogs: () => ipcRenderer.invoke("launcher:open-logs"),
   showLogFolder: () => ipcRenderer.invoke("launcher:show-log-folder"),
-  onStatus: (callback: (value: { status: string; message: string }) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, value: { status: string; message: string }) => callback(value);
+  onStatus: (callback: (value: { status: string; message: string; sessionId?: string }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, value: { status: string; message: string; sessionId?: string }) => callback(value);
     ipcRenderer.on("minecraft:status", listener);
     return () => ipcRenderer.removeListener("minecraft:status", listener);
   },
