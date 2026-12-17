@@ -1373,7 +1373,6 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
     root = profile.directory;
     gameDirectory = path.join(root, ".bebra-sessions", sessionId);
     await fs.mkdir(gameDirectory, { recursive: true });
-    await prepareProfileFolders(root);
     for (const sharedFolder of ["mods", "config", "resourcepacks", "shaderpacks"]) {
       const source = path.join(root, sharedFolder);
       const target = path.join(gameDirectory, sharedFolder);
