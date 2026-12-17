@@ -266,7 +266,7 @@ export default function App() {
     try {
       await window.bebra.launchMinecraft({ nickname: nickname.trim(), profileId: selected.id });
     } catch (error) {
-      setLaunching(false); setGameRunning(false); setStatus("Не удалось запустить Minecraft"); setNotice(String(error));
+      setLaunching(false); setStatus("Не удалось запустить Minecraft"); setNotice(String(error));
     }
   }
 
