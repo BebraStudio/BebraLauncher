@@ -95,8 +95,10 @@ export default function App() {
   const [versions, setVersions] = useState<string[]>(["1.20.4"]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [launching, setLaunching] = useState(false);
-  const [gameRunning, setGameRunning] = useState(false);
-  const [stoppingGame, setStoppingGame] = useState(false);
+  type RunningGame = { id: string; nickname: string; profileName: string; status: "starting" | "running" };
+  const [gameSessions, setGameSessions] = useState<RunningGame[]>([]);
+  const gameRunning = gameSessions.length > 0;
+  const [stoppingSessions, setStoppingSessions] = useState<string[]>([]);
   const [status, setStatus] = useState("Готов к запуску");
   const [progress, setProgress] = useState("");
   const [progressPercent, setProgressPercent] = useState<number | null>(null);
@@ -146,15 +148,13 @@ export default function App() {
     const offStatus = window.bebra.onStatus(value => {
       setStatus(value.message);
       setLaunching(value.status === "starting");
-      setGameRunning(value.status === "running" || value.status === "stopping");
-      setStoppingGame(value.status === "stopping");
-      if (value.status === "closed" || value.status === "error" || value.status === "launched") {
-        setLaunching(false);
-        setGameRunning(false);
-        setStoppingGame(false);
-      }
+      if (value.status === "closed" || value.status === "error") setLaunching(false);
+      if (value.sessionId && value.status === "stopping") setStoppingSessions(current => [...new Set([...current, value.sessionId!])]);
+      if (value.sessionId && (value.status === "closed" || value.status === "error")) setStoppingSessions(current => current.filter(id => id !== value.sessionId));
       if (value.status === "error") setNotice(value.message);
     });
+    const offSessions = window.bebra.onGameSessions(value => setGameSessions(value));
+    void window.bebra.getGameSessions().then(setGameSessions).catch(() => undefined);
     const offLog = window.bebra.onLog(value => setRecentLogs(current => [...current.slice(-99), value]));
     const offUpdateAvailable = window.bebra.onUpdateAvailable(value => { setAvailableUpdate(value.version); setShowUpdateDialog(true); setUpdateDownloaded(false); setUpdateError(""); });
     const offUpdateProgress = window.bebra.onUpdateProgress(value => { setUpdateProgress(value.percent); setUpdateBusy(true); });
@@ -167,7 +167,7 @@ export default function App() {
     void refreshVersions();
     void loadRuntimeSettings();
     void loadProfiles();
-    return () => { offStatus(); offProgress(); offLog(); offUpdateAvailable(); offUpdateProgress(); offUpdateDownloaded(); offUpdateError(); };
+    return () => { offStatus(); offSessions(); offProgress(); offLog(); offUpdateAvailable(); offUpdateProgress(); offUpdateDownloaded(); offUpdateError(); };
   }, []);
 
   async function loadProfiles() {
@@ -356,12 +356,13 @@ export default function App() {
   }
 
   async function stopGame() {
-    setStoppingGame(true);
+    if (!gameSessions[0]) return;
+    setStoppingSessions(current => [...new Set([...current, gameSessions[0].id])]);
     try {
-      await window.bebra.stopMinecraft();
+      await window.bebra.stopMinecraft({ sessionId: gameSessions[0]?.id || "" });
       setNotice("Команда завершения Minecraft отправлена.");
     } catch (error) {
-      setStoppingGame(false);
+      setStoppingSessions(current => current.filter(id => id !== gameSessions[0]?.id));
       setNotice(String(error));
     }
   }
@@ -547,15 +548,16 @@ export default function App() {
       <div className="brand"><div className="brand-mark">B</div><div><strong>BEBRA<span>LAUNCHER</span></strong><small>PLAY YOUR WAY</small></div></div>
       <div className="nav-caption">МЕНЮ</div>
       <nav>{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${tab === item.id ? "active" : ""}`} onClick={() => setTab(item.id)}><Icon size={18}/><span>{item.label}</span></button>; })}</nav>
-      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 1.2.0 • MODRINTH</small></div>
+      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 1.3.0 • MODRINTH</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><div className="eyebrow">BEBRACRAFT PROJECT</div><h1>{title}</h1></div><div className="top-actions account-area"><button className="account-chip" onClick={() => { setAccountMenuOpen(value => !value); setAccountError(""); }} aria-expanded={accountMenuOpen}><div className="avatar">{nickname.slice(0,1).toUpperCase()}</div><div><b>{nickname}</b><small>Офлайн-профиль</small></div><ChevronDown size={15}/></button>{accountMenuOpen && <div className="account-menu"><div className="account-menu-heading">МОИ АККАУНТЫ</div>{offlineAccounts.map(item => <div className={`account-menu-row ${activeAccount?.id === item.id ? "active" : ""}`} key={item.id}><button className="account-select" onClick={() => { setActiveAccountId(item.id); setAccountMenuOpen(false); setAccountError(""); }}><UserRound size={15}/><span>{item.name}<small>Офлайн-профиль</small></span>{activeAccount?.id === item.id && <Check size={15}/>}</button><button className="account-remove" title={`Удалить ${item.name}`} onClick={() => removeOfflineAccount(item.id)}><Trash2 size={14}/></button></div>)}<div className="account-add"><div className="account-menu-heading">ДОБАВИТЬ ОФЛАЙН-АККАУНТ</div><input value={newOfflineNickname} maxLength={16} onChange={event => { setNewOfflineNickname(event.target.value); setAccountError(""); }} onKeyDown={event => { if (event.key === "Enter") addOfflineAccount(); }} placeholder="Например, BebraPlayer"/><button className="primary-small" onClick={addOfflineAccount}><Plus size={14}/> Добавить аккаунт</button>{accountError && <small className="account-error">{accountError}</small>}</div></div>}</div></header>
       {tab === "home" && <>
         <section className="hero"><div className="hero-glow"/><div className="hero-copy"><div className="pill"><Sparkles size={13}/> ТВОЙ МИР — ТВОИ ПРАВИЛА</div><h2>Время играть.<br/><span>Твой Minecraft.</span></h2><p>Выбери сборку — BebraLauncher запустит Minecraft в её собственном каталоге. Миры, настройки и будущие моды разных сборок не смешиваются.</p>
           <div className="launch-controls"><label>ОФЛАЙН-НИК<input value={nickname} maxLength={16} onChange={e => updateActiveAccountName(e.target.value)} placeholder="Например, Player123"/></label><label>ВЕРСИЯ MINECRAFT<select value={profiles.find(item => item.id === profile)?.version || version} disabled={profiles.find(item => item.id === profile)?.loader !== "vanilla"} onChange={e => { setVersion(e.target.value); if (profile) void changeProfileVersion(profile, e.target.value); }}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></label></div>
-          <div className="hero-buttons">{gameRunning ? <button className="play-button stop-button" disabled={stoppingGame} onClick={() => void stopGame()}><StopCircle size={18}/> {stoppingGame ? "ЗАВЕРШЕНИЕ…" : "ОСТАНОВИТЬ ИГРУ"}</button> : <button className="play-button" disabled={launching} onClick={() => void launchGame()}><Play size={18} fill="currentColor"/> {launching ? "ЗАПУСК…" : "ИГРАТЬ"}</button>}<button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Обновление…" : "Обновить версии"}</button></div>
-        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><img className="shlepa-minecart" src="https://i.postimg.cc/HxWRhy9X/shlepa-v-vagonetke-no-bg-preview-%28carve-photos%29.png" alt="Шлёпа в майнкрафтовской вагонетке"/><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>1.2.0</span></div></section>
+          <div className="hero-buttons"><button className="play-button" disabled={launching} onClick={() => void launchGame()}><Play size={18} fill="currentColor"/> {launching ? "ЗАПУСК…" : "ЗАПУСТИТЬ ЕЩЁ"}</button><button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Обновление…" : "Обновить версии"}</button></div>
+        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><img className="shlepa-minecart" src="https://i.postimg.cc/HxWRhy9X/shlepa-v-vagonetke-no-bg-preview-%28carve-photos%29.png" alt="Шлёпа в майнкрафтовской вагонетке"/><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>1.3.0</span></div></section>
+        {gameSessions.length > 0 && <div className="launch-status"><b>Запущенные игры</b>{gameSessions.map(session => <div key={session.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginTop:8}}><span>{session.nickname} · {session.profileName} · {session.status === "starting" ? "Запускается" : "Работает"}</span><button className="secondary-button" disabled={stoppingSessions.includes(session.id)} onClick={() => void window.bebra.stopMinecraft({sessionId:session.id}).then(() => setStoppingSessions(current => [...new Set([...current,session.id])])).catch(error => setNotice(String(error)))}><StopCircle size={14}/> {stoppingSessions.includes(session.id) ? "Завершение…" : "Остановить"}</button></div>)}</div>}
         <div className="launch-status"><b>{status}</b><span>{progress || "Уже имеющиеся игровые файлы будут переиспользованы; недостающие лаунчер докачает."}</span>{launching && <div className="launch-progress-track"><div className="launch-progress-fill" style={{ width: `${progressPercent ?? 0}%` }}/></div>}</div>
         <div className="minecraft-location"><div><b>Папка Minecraft</b><small>{minecraftDirectory?.path || "Определяем расположение…"}</small><em>{minecraftDirectory?.exists ? `Найдено папок версий: ${minecraftDirectory.installedVersions.length}` : "Папка пока не найдена — будет создана при запуске"}</em></div><button className="secondary-button" onClick={() => void chooseMinecraftDirectory()}><FolderOpen size={15}/> Выбрать папку</button></div>
         <div className="section-heading"><div><div className="eyebrow">БЫСТРЫЙ ДОСТУП</div><h3>Твоя игровая зона</h3></div><button className="text-button" onClick={() => setTab("instances")}>Все сборки <span>→</span></button></div>
