@@ -53,10 +53,12 @@ declare global {
       getMinecraftDirectory: () => Promise<{ path: string; exists: boolean; installedVersions: string[] }>;
       chooseMinecraftDirectory: () => Promise<{ path: string; exists: boolean; installedVersions: string[] }>;
       launchMinecraft: (input: { nickname: string; profileId: string }) => Promise<{ ok: boolean }>;
-      stopMinecraft: () => Promise<{ ok: boolean }>;
+      stopMinecraft: (input: { sessionId: string }) => Promise<{ ok: boolean }>;
+      getGameSessions: () => Promise<Array<{ id: string; nickname: string; profileName: string; status: "starting" | "running" }>>;
+      onGameSessions: (callback: (value: Array<{ id: string; nickname: string; profileName: string; status: "starting" | "running" }>) => void) => () => void;
       openLogs: () => Promise<{ ok: boolean }>;
       showLogFolder: () => Promise<{ ok: boolean }>;
-      onStatus: (callback: (value: { status: string; message: string }) => void) => () => void;
+      onStatus: (callback: (value: { status: string; message: string; sessionId?: string }) => void) => () => void;
       onLog: (callback: (value: string) => void) => () => void;
       onProgress: (callback: (value: { type: string; task: number; total: number }) => void) => () => void;
     };
