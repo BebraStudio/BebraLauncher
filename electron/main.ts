@@ -13,9 +13,15 @@ import { searchModrinth, getModrinthProjectDetails, installModrinthProject, list
 import { listSkins, importSkin, updateSkinModel, deleteSkin, getActiveSkinId, setActiveSkinId, getActiveSkinForLaunch } from "./skins";
 
 let mainWindow: BrowserWindow | null = null;
-let activeClient: InstanceType<typeof Client> | null = null;
-let activeProcess: ChildProcessWithoutNullStreams | null = null;
-let gameFinished = true;
+type GameSession = {
+  id: string;
+  nickname: string;
+  profileName: string;
+  client: InstanceType<typeof Client>;
+  process: ChildProcessWithoutNullStreams | null;
+  finished: boolean;
+};
+const gameSessions = new Map<string, GameSession>();
 const execFileAsync = promisify(execFile);
 
 type LauncherSettings = {
@@ -102,16 +108,23 @@ function assertTrustedSender(event: IpcMainInvokeEvent) {
   }
 }
 
-function finishGame(code: number | null, reason: string) {
-  if (gameFinished) return;
-  gameFinished = true;
-  activeProcess = null;
-  activeClient = null;
+function publishGameSessions() {
+  send("minecraft:sessions", Array.from(gameSessions.values())
+    .filter(session => !session.finished)
+    .map(session => ({ id: session.id, nickname: session.nickname, profileName: session.profileName, status: session.process ? "running" : "starting" })));
+}
+
+function finishGame(sessionId: string, code: number | null, reason: string) {
+  const session = gameSessions.get(sessionId);
+  if (!session || session.finished) return;
+  session.finished = true;
+  gameSessions.delete(sessionId);
   const message = code === 0
-    ? "Minecraft завершил работу."
-    : `Minecraft завершил работу (${reason}, код ${code ?? "неизвестен"}).`;
+    ? `Minecraft (${session.nickname}) завершил работу.`
+    : `Minecraft (${session.nickname}) завершил работу (${reason}, код ${code ?? "неизвестен"}).`;
   writeLog(code === 0 ? "INFO" : "WARN", message);
-  send("minecraft:status", { status: "closed", message });
+  publishGameSessions();
+  send("minecraft:status", { status: "closed", message, sessionId });
 }
 
 const totalRamGb = () => Math.max(1, Math.floor(os.totalmem() / (1024 ** 3)));
@@ -1347,16 +1360,29 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
   if (profile.loader === "unknown") throw new Error(`Неизвестный загрузчик в сборке «${profile.name}». Запуск этого профиля пока невозможен.`);
   if (!/^[A-Za-z0-9_]{3,16}$/.test(nickname)) throw new Error("Ник должен содержать 3–16 символов: латинские буквы, цифры или _.");
   if (!/^\d+\.\d+(\.\d+)?$/.test(version)) throw new Error("Некорректная версия Minecraft.");
-  if (activeClient) throw new Error("Minecraft уже запускается или работает.");
-
   const runtime = await getRuntimeSettings();
   if (!runtime.javaPath) throw new Error("Java не найдена. Открой настройки и выбери java.exe/javaw.exe.");
+  const sessionId = randomUUID();
   const client = new Client();
-  activeClient = client;
+  const session: GameSession = { id: sessionId, nickname, profileName: profile.name, client, process: null, finished: false };
+  gameSessions.set(sessionId, session);
   writeLog("INFO", `Запрошен запуск Minecraft ${version} для ника ${nickname}; Java ${runtime.javaVersion}; RAM ${runtime.minRam}-${runtime.maxRam} ГБ.`);
   let root: string;
+  let gameDirectory: string;
   try {
     root = profile.directory;
+    gameDirectory = path.join(root, ".bebra-sessions", sessionId);
+    await fs.mkdir(gameDirectory, { recursive: true });
+    await prepareProfileFolders(root);
+    for (const sharedFolder of ["mods", "config", "resourcepacks", "shaderpacks"]) {
+      const source = path.join(root, sharedFolder);
+      const target = path.join(gameDirectory, sharedFolder);
+      await fs.mkdir(source, { recursive: true });
+      try { await fs.symlink(source, target, process.platform === "win32" ? "junction" : "dir"); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
     await fs.mkdir(root, { recursive: true });
     await prepareProfileFolders(root);
     if (profile.loader !== "vanilla") {
@@ -1377,14 +1403,14 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
     }
     await syncActiveSkinToProfile(root);
   } catch (error) {
-    activeClient = null;
-    activeProcess = null;
-    gameFinished = true;
+    gameSessions.delete(sessionId);
     const message = error instanceof Error ? error.message : String(error);
     writeLog("ERROR", `Не удалось подготовить папку Minecraft: ${message}`);
+    publishGameSessions();
     throw new Error(message);
   }
-  send("minecraft:status", { status: "starting", message: `Подготовка Minecraft ${version} • ${profile.name}…` });
+  publishGameSessions();
+  send("minecraft:status", { status: "starting", message: `Подготовка Minecraft ${version} • ${profile.name} для ${nickname}…`, sessionId });
 
   client.on("progress", (progress: { type?: string; task?: number; total?: number }) => {
     send("minecraft:progress", { type: progress.type ?? "Загрузка", task: progress.task ?? 0, total: progress.total ?? 0 });
@@ -1402,10 +1428,11 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
   client.on("error", (error: Error) => {
     const message = error.message || String(error);
     writeLog("ERROR", `Ошибка Minecraft Launcher Core: ${message}`);
-    if (!activeProcess) {
-      activeClient = null;
-      gameFinished = true;
-      send("minecraft:status", { status: "error", message });
+    if (!session.process) {
+      session.finished = true;
+      gameSessions.delete(sessionId);
+      publishGameSessions();
+      send("minecraft:status", { status: "error", message, sessionId });
     }
   });
 
@@ -1420,46 +1447,55 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
       customArgs: profile.loader === "neoforge"
         ? await getNeoForgeJvmArguments(profile)
         : [],
+      customLaunchArgs: ["--gameDir", gameDirectory],
       javaPath: runtime.javaPath
     });
     if (!child) throw new Error("Minecraft Launcher Core не вернул процесс игры.");
-    activeProcess = child;
-    gameFinished = false;
+    session.process = child;
     child.once("error", error => {
       writeLog("ERROR", `Ошибка процесса Minecraft: ${error.message}`);
-      if (!gameFinished) {
-        gameFinished = true;
-        activeProcess = null;
-        activeClient = null;
-        send("minecraft:status", { status: "error", message: `Ошибка процесса Minecraft: ${error.message}` });
+      if (!session.finished) {
+        session.finished = true;
+        gameSessions.delete(sessionId);
+        publishGameSessions();
+        send("minecraft:status", { status: "error", message: `Ошибка процесса Minecraft: ${error.message}`, sessionId });
       }
     });
-    child.once("close", (code, signal) => finishGame(code, signal ? `сигнал ${signal}` : "выход"));
+    child.once("close", (code, signal) => finishGame(sessionId, code, signal ? `сигнал ${signal}` : "выход"));
     writeLog("INFO", `Процесс Minecraft ${version} создан для сборки «${profile.name}» (PID ${child.pid ?? "неизвестен"}); каталог: ${root}`);
-    send("minecraft:status", { status: "running", message: `Minecraft ${version} • ${profile.name} запущен. Приятной игры!` });
+    publishGameSessions();
+    send("minecraft:status", { status: "running", message: `Minecraft ${version} • ${profile.name} запущен для ${nickname}. Приятной игры!`, sessionId });
   } catch (error) {
-    activeClient = null;
-    activeProcess = null;
-    gameFinished = true;
+    session.finished = true;
+    gameSessions.delete(sessionId);
     const message = error instanceof Error ? error.message : String(error);
     writeLog("ERROR", `Не удалось запустить Minecraft: ${message}`);
-    send("minecraft:status", { status: "error", message });
+    publishGameSessions();
+    send("minecraft:status", { status: "error", message, sessionId });
     throw new Error(message);
   }
   return { ok: true };
 });
 
-ipcMain.handle("minecraft:stop", async (event) => {
+ipcMain.handle("minecraft:stop", async (event, input: { sessionId: string }) => {
   assertTrustedSender(event);
-  const child = activeProcess;
-  if (!child || child.killed || child.exitCode !== null) {
-    throw new Error("Сейчас нет работающего процесса Minecraft.");
+  const session = gameSessions.get(String(input?.sessionId ?? ""));
+  const child = session?.process;
+  if (!session || !child || child.killed || child.exitCode !== null) {
+    throw new Error("Этот экземпляр Minecraft уже не работает.");
   }
-  writeLog("WARN", `Запрошено завершение Minecraft (PID ${child.pid ?? "неизвестен"}).`);
-  send("minecraft:status", { status: "stopping", message: "Завершаем Minecraft…" });
+  writeLog("WARN", `Запрошено завершение Minecraft (${session.nickname}, PID ${child.pid ?? "неизвестен"}).`);
+  send("minecraft:status", { status: "stopping", message: `Завершаем Minecraft (${session.nickname})…`, sessionId: session.id });
   const sent = child.kill();
   if (!sent) throw new Error("Не удалось отправить команду завершения Minecraft.");
   return { ok: true };
+});
+
+ipcMain.handle("minecraft:sessions", event => {
+  assertTrustedSender(event);
+  return Array.from(gameSessions.values())
+    .filter(session => !session.finished)
+    .map(session => ({ id: session.id, nickname: session.nickname, profileName: session.profileName, status: session.process ? "running" : "starting" }));
 });
 
 app.whenReady().then(() => {
