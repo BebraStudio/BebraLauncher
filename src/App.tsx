@@ -441,7 +441,7 @@ export default function App() {
     const selected = profiles.find(item => item.id === profile);
     if (!selected) { setNotice("Сначала выбери сборку."); return; }
     const gameVersion = modGameVersion === "profile" ? selected.version : modGameVersion;
-    const loader = modLoader === "profile" ? selected.loader : modLoader;
+    const loader = (modLoader === "profile" ? selected.loader : modLoader) as "fabric" | "forge" | "neoforge" | "quilt";
     if (!["fabric", "forge", "neoforge", "quilt"].includes(loader)) {
       setNotice("Для каталога выбери Fabric, Forge, NeoForge или Quilt.");
       return;
