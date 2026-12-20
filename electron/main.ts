@@ -1052,13 +1052,28 @@ function requireModrinthProfile(profile: GameProfile): ModrinthLoader {
   return profile.loader;
 }
 
-ipcMain.handle("mods:modrinth-search", async (event, input: { profileId: string; query: string }) => {
+ipcMain.handle("mods:modrinth-search", async (event, input: {
+  profileId: string;
+  query: string;
+  gameVersion?: string;
+  loader?: "fabric" | "forge" | "neoforge" | "quilt";
+  sort?: "downloads" | "follows" | "updated" | "relevance";
+  category?: string;
+}) => {
   assertTrustedSender(event);
   const profile = await getProfileById(String(input?.profileId ?? ""));
-  const loader = requireModrinthProfile(profile);
+  requireModrinthProfile(profile);
   const query = String(input?.query ?? "").trim().slice(0, 100);
-  writeLog("INFO", `Поиск Modrinth: Minecraft ${profile.version}, ${loader}, запрос "${query}".`);
-  return searchModrinth(query, profile.version, loader);
+  const gameVersion = String(input?.gameVersion ?? profile.version).slice(0, 32);
+  if (!/^\\d+\\.\\d+(?:\\.\\d+)?$/.test(gameVersion)) throw new Error("Некорректная версия Minecraft для фильтра.");
+  const allowedLoaders = ["fabric", "forge", "neoforge", "quilt"];
+  const loader = allowedLoaders.includes(String(input?.loader)) ? input.loader! : profile.loader;
+  const allowedSorts = ["downloads", "follows", "updated", "relevance"];
+  const sort = allowedSorts.includes(String(input?.sort)) ? input.sort! : "downloads";
+  const category = String(input?.category ?? "").trim().toLowerCase();
+  if (category && !/^[a-z-]{2,32}$/.test(category)) throw new Error("Некорректная категория Modrinth.");
+  writeLog("INFO", `Поиск Modrinth: Minecraft ${gameVersion}, ${loader}, сортировка ${sort}, категория ${category || "all"}, запрос "${query}".`);
+  return searchModrinth(query, gameVersion, loader as ModrinthLoader, sort, category || undefined);
 });
 
 ipcMain.handle("mods:modrinth-project", async (event, input: { profileId: string; projectId: string }) => {
