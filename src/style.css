@@ -299,3 +299,16 @@ html[data-theme="light"] .update-progress small{color:#647791}
 .account-add input{width:100%;min-width:0;background:#0c1728;border:1px solid #304968;border-radius:8px;padding:10px;color:#edf3ff;font-size:11px}
 .account-add .primary-small{justify-content:center}
 .account-error{color:#ff9ca7;font-size:10px;line-height:1.4}
+
+
+/* BebraLauncher 1.4.0 home dashboard */
+.quick-icon.green{background:#174a3d;color:#67e0b0}
+.home-server-banner{display:flex;align-items:center;gap:15px;margin-top:14px;padding:15px 18px;border:1px solid #31506a;border-radius:12px;background:linear-gradient(105deg,#102b38,#15223a 62%,#29213a)}
+.home-server-mark{width:42px;height:42px;flex-shrink:0;display:grid;place-items:center;border-radius:12px;background:linear-gradient(135deg,#1674e8,#e43c4d);font-size:23px;font-weight:900;box-shadow:0 7px 20px #1764c633}
+.home-server-copy{flex:1;min-width:0}
+.home-server-copy .eyebrow{display:block;font-size:8px}
+.home-server-copy>b{display:block;margin-top:4px;font-size:14px}
+.home-server-copy p{margin:4px 0 0;color:#9bb0cd;font-size:10px;line-height:1.5}
+.home-server-banner>a{display:flex;align-items:center;gap:7px;flex-shrink:0;padding:9px 11px;border:1px solid #496487;border-radius:8px;color:#d9e8ff;text-decoration:none;font-size:10px;font-weight:700}
+.home-server-banner>a:hover{border-color:#65a6ef;background:#ffffff0b}
+@media(max-width:760px){.home-server-banner{align-items:flex-start;flex-wrap:wrap}.home-server-banner>a{margin-left:57px}}
