@@ -45,7 +45,21 @@ function renderInlineMarkdown(source: string): string {
   let value = source;
   value = value.replace(/\x60([^\x60]+)\x60/g, (_m, code: string) => hold("<code>" + escapeDescriptionText(code) + "</code>"));
   value = value.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, alt: string, url: string, title: string) => hold('<img src="' + escapeDescriptionText(url) + '" alt="' + escapeDescriptionText(alt) + '"' + (title ? ' title="' + escapeDescriptionText(title) + '"' : "") + ">"));
-  value = value.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, label: string, url: string, title: string) => hold('<a href="' + escapeDescriptionText(url) + '"' + (title ? ' title="' + escapeDescriptionText(title) + '"' : "") + ">" + escapeDescriptionText(label) + "</a>"));
+  value = value.replace(/\[(?:image|изображение)\]\((https?:\/\/[^)\s]+\.(?:png|jpe?g|gif|webp|avif)(?:\?[^)\s]*)?)\)/gi, (_m, url: string) => hold('<img src="' + escapeDescriptionText(url) + '" alt="" loading="lazy">'));
+  value = value.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, label: string, url: string, title: string) => {
+    const privateUseOnly = /^[\uE000-\uF8FF\d\s]+$/.test(label);
+    let fallback = "Открыть ссылку";
+    if (/caffeinemc\.net\/donate/i.test(url)) fallback = "Поддержать разработчика";
+    else if (/caffeinemc\.net\/discord/i.test(url)) fallback = "Discord";
+    else if (/modrinth\.com\/mod\/sodium\/versions/i.test(url)) {
+      const loader = new URL(url).searchParams.get("l");
+      fallback = loader ? "Версии для " + loader.charAt(0).toUpperCase() + loader.slice(1) : "Версии Sodium";
+    } else if (/github\.com\/CaffeineMC\/sodium\/wiki/i.test(url)) fallback = "Совместимость драйверов";
+    else if (/github\.com\/CaffeineMC\/sodium\/issues/i.test(url)) fallback = "Сообщить об ошибке";
+    else if (/^https?:\/\/github\.com\/CaffeineMC\/sodium/i.test(url)) fallback = "Исходный код";
+    const visibleLabel = privateUseOnly ? fallback : label;
+    return hold('<a href="' + escapeDescriptionText(url) + '"' + (title ? ' title="' + escapeDescriptionText(title) + '"' : "") + ">" + escapeDescriptionText(visibleLabel) + "</a>");
+  });
   value = value.replace(/<!--[\s\S]*?-->/g, () => hold(""));
   value = value.replace(/<\/?[a-zA-Z][^>]*>/g, tag => hold(tag));
   value = escapeDescriptionText(value);
