@@ -562,6 +562,11 @@ export default function App() {
 
 
   const title = nav.find(x => x.id === tab)?.label ?? "BebraLauncher";
+  const activeModProfile = profiles.find(item => item.id === profile);
+  const modFiltersMatchProfile = Boolean(activeModProfile &&
+    (modGameVersion === "profile" || modGameVersion === activeModProfile.version) &&
+    (modLoader === "profile" || modLoader === activeModProfile.loader));
+
   return <div className="app-shell" data-theme={theme}>
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">B</div><div><strong>BEBRA<span>LAUNCHER</span></strong><small>PLAY YOUR WAY</small></div></div>
@@ -602,7 +607,7 @@ export default function App() {
           <button className="primary-small" type="submit" disabled={searchingMods}><Search size={15}/>{searchingMods ? "ПОИСК…" : "НАЙТИ МОДЫ"}</button>
         </form>
         <div className="mod-filter-panel">
-          <div className="mod-filter-heading"><b>ФИЛЬТРЫ КАТАЛОГА</b><button type="button" className="mod-filter-reset" onClick={() => { setModSort("downloads"); setModCategory("all"); setModGameVersion("profile"); setModLoader("profile"); void searchMods(); }}>СБРОСИТЬ</button></div>
+          <div className="mod-filter-heading"><b>ФИЛЬТРЫ КАТАЛОГА</b><button type="button" className="mod-filter-reset" onClick={() => { setModSort("downloads"); setModCategory("all"); setModGameVersion("profile"); setModLoader("profile"); }}>СБРОСИТЬ</button></div>
           <label>СОРТИРОВКА
             <select value={modSort} onChange={e => setModSort(e.target.value as typeof modSort)}>
               <option value="downloads">По популярности</option><option value="follows">По подписчикам</option><option value="updated">По обновлению</option><option value="relevance">По релевантности</option>
@@ -634,7 +639,7 @@ export default function App() {
           <div className="mod-project-heading">
             {selectedModProject.iconUrl ? <img src={selectedModProject.iconUrl} alt="" /> : <div className="mod-placeholder"><Package size={28}/></div>}
             <div><h3>{selectedModProject.title}</h3><p>{selectedModProject.description}</p><small>Автор / команда: {selectedModProject.author}</small></div>
-            <button className="primary-small" disabled={Boolean(installingMod) || installedMods.some(mod => mod.projectId === selectedModProject.projectId)} onClick={() => void installMod(selectedModProject.projectId, selectedModVersions[selectedModProject.projectId])}>{installedMods.some(mod => mod.projectId === selectedModProject.projectId) ? "УСТАНОВЛЕН" : "УСТАНОВИТЬ"}</button>
+            <button className="primary-small" disabled={!modFiltersMatchProfile || Boolean(installingMod) || installedMods.some(mod => mod.projectId === selectedModProject.projectId)} onClick={() => void installMod(selectedModProject.projectId, selectedModVersions[selectedModProject.projectId])}>{installedMods.some(mod => mod.projectId === selectedModProject.projectId) ? "УСТАНОВЛЕН" : !modFiltersMatchProfile ? "НЕ ДЛЯ СБОРКИ" : "УСТАНОВИТЬ"}</button>
           </div>
           <div className="mod-project-stats"><span><b>{selectedModProject.downloads.toLocaleString("ru-RU")}</b> загрузок</span><span><b>{selectedModProject.followers.toLocaleString("ru-RU")}</b> подписчиков</span><span><b>{selectedModProject.license || "Не указана"}</b> лицензия</span><span><b>{selectedModProject.clientSide || "unknown"} / {selectedModProject.serverSide || "unknown"}</b> клиент / сервер</span></div>
           <div className="mod-project-tags">{selectedModProject.loaders.map(item => <span key={item}>{item}</span>)}{selectedModProject.categories.map(item => <span key={item}>{item}</span>)}{selectedModProject.gameVersions.slice(0, 18).map(item => <span key={item}>{item}</span>)}</div>
@@ -650,7 +655,7 @@ export default function App() {
             <div className="mod-result-actions">
               <button className="secondary-button" disabled={loadingModProject} onClick={() => void openModProject(item.projectId, item.author)}>{loadingModProject ? "ОТКРЫВАЕМ…" : "ПОДРОБНЕЕ"}</button>
               <button className="secondary-button" disabled={loadingModVersions === item.projectId || Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void loadModVersions(item.projectId)}>{loadingModVersions === item.projectId ? "ЗАГРУЗКА…" : "ВЕРСИИ"}</button>
-              <button className="primary-small" disabled={Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void installMod(item.projectId, selectedModVersions[item.projectId])}>{installingMod === item.projectId ? "СКАЧИВАЕМ…" : installedMods.some(mod => mod.projectId === item.projectId) ? "УСТАНОВЛЕН" : "УСТАНОВИТЬ"}</button>
+              <button className="primary-small" disabled={!modFiltersMatchProfile || Boolean(installingMod) || installedMods.some(mod => mod.projectId === item.projectId)} onClick={() => void installMod(item.projectId, selectedModVersions[item.projectId])}>{installingMod === item.projectId ? "СКАЧИВАЕМ…" : installedMods.some(mod => mod.projectId === item.projectId) ? "УСТАНОВЛЕН" : !modFiltersMatchProfile ? "НЕ ДЛЯ СБОРКИ" : "УСТАНОВИТЬ"}</button>
               {modVersions[item.projectId]?.length ? <select className="mod-version-select" aria-label={`Версия мода ${item.title}`} value={selectedModVersions[item.projectId] || modVersions[item.projectId][0].id} onChange={e => setSelectedModVersions(current => ({ ...current, [item.projectId]: e.target.value }))}>
                 {modVersions[item.projectId].map(v => <option key={v.id} value={v.id}>{v.versionNumber} • {v.versionType}</option>)}
               </select> : null}
