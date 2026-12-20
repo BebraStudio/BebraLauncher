@@ -67,7 +67,7 @@ function encodeJson(value: unknown) {
 export async function searchModrinth(query: string, gameVersion: string, loader: ModrinthLoader): Promise<ModrinthHit[]> {
   const cleanQuery = String(query || "").trim().slice(0, 100);
   const facets = [["project_type:mod"], [`versions:${gameVersion}`], [`categories:${loader}`]];
-  const url = `${API}/search?query=${encodeURIComponent(cleanQuery)}&limit=30&index=relevance&facets=${encodeJson(facets)}`;
+  const url = `${API}/search?query=${encodeURIComponent(cleanQuery)}&limit=30&index=${cleanQuery ? "relevance" : "downloads"}&facets=${encodeJson(facets)}`;
   const data = await api<{ hits?: Array<any> }>(url);
   return (data.hits || []).map(hit => ({
     projectId: String(hit.project_id),
