@@ -64,10 +64,18 @@ function encodeJson(value: unknown) {
   return encodeURIComponent(JSON.stringify(value));
 }
 
-export async function searchModrinth(query: string, gameVersion: string, loader: ModrinthLoader): Promise<ModrinthHit[]> {
+export async function searchModrinth(
+  query: string,
+  gameVersion: string,
+  loader: ModrinthLoader,
+  sort: "downloads" | "follows" | "updated" | "relevance" = "downloads",
+  category?: string
+): Promise<ModrinthHit[]> {
   const cleanQuery = String(query || "").trim().slice(0, 100);
   const facets = [["project_type:mod"], [`versions:${gameVersion}`], [`categories:${loader}`]];
-  const url = `${API}/search?query=${encodeURIComponent(cleanQuery)}&limit=30&index=${cleanQuery ? "relevance" : "downloads"}&facets=${encodeJson(facets)}`;
+  if (category) facets.push([`categories:${category}`]);
+  const safeSort = ["downloads", "follows", "updated", "relevance"].includes(sort) ? sort : "downloads";
+  const url = `${API}/search?query=${encodeURIComponent(cleanQuery)}&limit=30&index=${safeSort}&facets=${encodeJson(facets)}`;
   const data = await api<{ hits?: Array<any> }>(url);
   return (data.hits || []).map(hit => ({
     projectId: String(hit.project_id),
