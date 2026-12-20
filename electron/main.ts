@@ -1062,7 +1062,9 @@ ipcMain.handle("mods:modrinth-search", async (event, input: {
 }) => {
   assertTrustedSender(event);
   const profile = await getProfileById(String(input?.profileId ?? ""));
-  requireModrinthProfile(profile);
+  if (profile.id === "legacy-vanilla-profile" || path.resolve(profile.directory) !== path.resolve(path.join(INSTANCE_DIRECTORY(), profile.id))) {
+    throw new Error("Каталог модов доступен только для изолированных сборок BebraLauncher.");
+  }
   const query = String(input?.query ?? "").trim().slice(0, 100);
   const gameVersion = String(input?.gameVersion ?? profile.version).slice(0, 32);
   if (!/^\d+\.\d+(?:\.\d+)?$/.test(gameVersion)) throw new Error("Некорректная версия Minecraft для фильтра.");
