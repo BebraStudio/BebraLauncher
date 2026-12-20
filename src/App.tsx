@@ -142,7 +142,7 @@ export default function App() {
     }
   }, [offlineAccounts, activeAccount, activeAccountId]);
   useEffect(() => {
-    if (tab === "mods" && profile) void loadInstalledMods(profile);
+    if (tab === "mods" && profile) {\n    void loadInstalledMods(profile);\n    const selected = profiles.find(item => item.id === profile);\n    if (selected && ["fabric", "forge", "neoforge"].includes(selected.loader)) void searchMods("");\n    else setModResults([]);\n  }
   }, [tab, profile]);
   useEffect(() => {
     const offStatus = window.bebra.onStatus(value => {
@@ -432,7 +432,7 @@ export default function App() {
     if (!profile) { setNotice("Сначала выбери сборку."); return; }
     setSearchingMods(true);
     try {
-      const results = await window.bebra.searchModrinth({ profileId: profile, query: modQuery });
+      const results = await window.bebra.searchModrinth({ profileId: profile, query });
       setModResults(results);
       if (!results.length) setNotice("Modrinth ничего не нашёл. Попробуй другое название.");
     } catch (error) { setNotice(`Ошибка поиска Modrinth: ${String(error)}`); }
@@ -579,7 +579,7 @@ export default function App() {
             : `Minecraft ${profiles.find(item => item.id === profile)?.version} • ${profiles.find(item => item.id === profile)?.loader}`}</div>
         </div>
         <form className="mod-search" onSubmit={e => { e.preventDefault(); void searchMods(); }}>
-          <input value={modQuery} onChange={e => setModQuery(e.target.value)} placeholder="Название мода, например Create или Sodium"/>
+          <input value={modQuery} onChange={e => setModQuery(e.target.value)} placeholder="Найти мод по названию, например Create или Sodium"/>
           <button className="primary-small" type="submit" disabled={searchingMods || !["fabric","forge","neoforge"].includes(profiles.find(item => item.id === profile)?.loader || "")}><Search size={15}/>{searchingMods ? "ПОИСК…" : "НАЙТИ МОДЫ"}</button>
         </form>
 
@@ -596,7 +596,7 @@ export default function App() {
           <h4>Описание проекта</h4><div className="mod-project-body">{selectedModProject.body ? selectedModProject.body.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph.replace(/^#+\s*/, "").replace(/\*\*/g, "").replace(/\*/g, "").slice(0, 1800)}</p>) : <p>Автор не добавил подробное описание.</p>}</div>
           <div className="mod-project-links">{selectedModProject.sourceUrl && <a href={selectedModProject.sourceUrl} target="_blank" rel="noreferrer">Исходный код <ExternalLink size={12}/></a>}{selectedModProject.wikiUrl && <a href={selectedModProject.wikiUrl} target="_blank" rel="noreferrer">Wiki <ExternalLink size={12}/></a>}{selectedModProject.issuesUrl && <a href={selectedModProject.issuesUrl} target="_blank" rel="noreferrer">Сообщить об ошибке <ExternalLink size={12}/></a>}</div>
         </section>}
-        <div className="mod-section-heading"><b>Результаты поиска</b><span>{modResults.length} модов</span></div>
+        <div className="mod-section-heading"><b>{modQuery.trim() ? "Результаты поиска" : "Популярные моды для этой сборки"}</b><span>{modResults.length} модов</span></div>
         <div className="mod-results">
           {modResults.map(item => <article className="mod-result" key={item.projectId}>
             {item.iconUrl ? <img src={item.iconUrl} alt="" /> : <div className="mod-placeholder"><Package size={22}/></div>}
@@ -610,7 +610,7 @@ export default function App() {
               </select> : null}
             </div>
           </article>)}
-          {!modResults.length && <div className="mod-empty">Введи название мода и нажми «Найти моды».</div>}
+          {!modResults.length && <div className="mod-empty">{searchingMods ? "Подбираем популярные моды для выбранной сборки…" : modQuery.trim() ? "Ничего не найдено. Попробуй другое название." : "Для этой сборки пока не удалось загрузить каталог. Попробуй обновить поиск."}</div>}
         </div>
         <div className="mod-section-heading"><b>Установленные через BebraLauncher</b><span>{installedMods.length} файлов модов</span></div>
         <div className="mod-update-toolbar"><button className="secondary-button" disabled={checkingModUpdates || !installedMods.length} onClick={() => void checkForModUpdates()}>{checkingModUpdates ? "ПРОВЕРЯЕМ…" : "ПРОВЕРИТЬ ОБНОВЛЕНИЯ"}</button><span role="status">{modUpdateStatus}</span></div>
