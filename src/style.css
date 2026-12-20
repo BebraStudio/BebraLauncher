@@ -320,3 +320,34 @@ html[data-theme="light"] .update-progress small{color:#647791}
 .home-server-banner>a{display:flex;align-items:center;gap:7px;flex-shrink:0;padding:9px 11px;border:1px solid #496487;border-radius:8px;color:#d9e8ff;text-decoration:none;font-size:10px;font-weight:700}
 .home-server-banner>a:hover{border-color:#65a6ef;background:#ffffff0b}
 @media(max-width:760px){.home-server-banner{align-items:flex-start;flex-wrap:wrap}.home-server-banner>a{margin-left:57px}}
+
+
+/* Safe Modrinth HTML + Markdown description renderer */
+.mod-project-body{overflow-wrap:anywhere;line-height:1.65}
+.mod-project-body p{margin:0 0 12px;color:#b7c7dd;font-size:11px;line-height:1.75;white-space:normal}
+.mod-project-body h1,.mod-project-body h2,.mod-project-body h3,.mod-project-body h4,.mod-project-body h5,.mod-project-body h6{margin:18px 0 9px;color:#e6effc;line-height:1.35}
+.mod-project-body h1{font-size:19px}.mod-project-body h2{font-size:16px}.mod-project-body h3{font-size:14px}.mod-project-body h4,.mod-project-body h5,.mod-project-body h6{font-size:12px}
+.mod-project-body a{color:#82baff;text-decoration:none;overflow-wrap:anywhere}
+.mod-project-body a:hover{text-decoration:underline}
+.mod-project-body img{display:block;max-width:100%;height:auto;margin:12px auto;border-radius:8px;object-fit:contain}
+.mod-project-body .mod-description-center{text-align:center}
+.mod-project-body ul,.mod-project-body ol{margin:8px 0 13px;padding-left:24px;color:#b7c7dd;font-size:11px;line-height:1.75}
+.mod-project-body li{padding-left:3px;margin:3px 0}
+.mod-project-body blockquote{margin:12px 0;padding:8px 12px;border-left:3px solid #477fbd;background:#14243a;color:#aebfd7}
+.mod-project-body blockquote p{margin:0}
+.mod-project-body code{padding:2px 5px;border-radius:5px;background:#1a2a42;color:#b9d8ff;font-family:Consolas,monospace;font-size:.95em}
+.mod-project-body pre{overflow:auto;margin:10px 0;padding:12px;border:1px solid #293f5e;border-radius:8px;background:#081321}
+.mod-project-body pre code{padding:0;background:transparent;color:#c9d8ec;white-space:pre}
+.mod-project-body hr{height:1px;margin:16px 0;border:0;background:#304866}
+.mod-project-body table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;font-size:10px}
+.mod-project-body th,.mod-project-body td{padding:7px 9px;border:1px solid #304866;text-align:left}
+.mod-project-body th{background:#172a43;color:#e6effc}
+.mod-project-body sup,.mod-project-body sub{font-size:.8em}
+.mod-project-body details{margin:9px 0;padding:8px 10px;border:1px solid #304866;border-radius:7px}
+html[data-theme="light"] .mod-project-body p,html[data-theme="light"] .mod-project-body ul,html[data-theme="light"] .mod-project-body ol{color:#52657f}
+html[data-theme="light"] .mod-project-body h1,html[data-theme="light"] .mod-project-body h2,html[data-theme="light"] .mod-project-body h3,html[data-theme="light"] .mod-project-body h4,html[data-theme="light"] .mod-project-body h5,html[data-theme="light"] .mod-project-body h6{color:#1b2d48}
+html[data-theme="light"] .mod-project-body blockquote{background:#edf4fc;color:#52657f}
+html[data-theme="light"] .mod-project-body code{background:#e8eff8;color:#245b98}
+html[data-theme="light"] .mod-project-body pre{background:#f0f4f9;border-color:#d4dfed}
+html[data-theme="light"] .mod-project-body pre code{color:#334963}
+html[data-theme="light"] .mod-project-body th{background:#edf3fa;color:#1b2d48}
