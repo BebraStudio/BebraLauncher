@@ -7,7 +7,7 @@ const API = "https://api.modrinth.com/v2";
 const USER_AGENT = "BebraLauncher/1.0.0 (https://github.com/BebraStudio/BebraLauncher)";
 const MANIFEST = ".bebra-mods.json";
 
-export type ModrinthLoader = "fabric" | "forge" | "neoforge";
+export type ModrinthLoader = "fabric" | "forge" | "neoforge" | "quilt";
 export type ModrinthHit = {
   projectId: string;
   slug: string;
