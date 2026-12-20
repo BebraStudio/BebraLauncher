@@ -1,12 +1,12 @@
 {
   "name": "bebralauncher",
-  "version": "0.6.0-alpha.6",
+  "version": "1.4.0",
   "private": true,
   "description": "BebraLauncher - Minecraft Java launcher",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && electron-builder",
+    "build": "node scripts/generate-icon.cjs && tsc && vite build && electron-builder",
     "typecheck": "tsc --noEmit",
     "test": "npm run typecheck"
   },
@@ -14,7 +14,9 @@
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "minecraft-launcher-core": "^3.18.1"
+    "minecraft-launcher-core": "^3.18.1",
+    "skinview3d": "^3.4.2",
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
@@ -26,7 +28,8 @@
     "typescript": "^5.7.2",
     "vite": "^6.0.5",
     "vite-plugin-electron": "^0.29.0",
-    "vite-plugin-electron-renderer": "^0.14.6"
+    "vite-plugin-electron-renderer": "^0.14.6",
+    "png-to-ico": "^2.1.0"
   },
   "build": {
     "appId": "ru.bebracraft.launcher",
@@ -40,7 +43,8 @@
           ]
         }
       ],
-      "artifactName": "BebraLauncher-${version}-Setup-${arch}.${ext}"
+      "artifactName": "BebraLauncher-${version}-Setup-${arch}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -48,6 +52,24 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "BebraLauncher"
-    }
-  }
+    },
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "BebraStudio",
+        "repo": "BebraLauncher",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "author": "Bebra Studio"
 }
