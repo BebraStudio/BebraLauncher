@@ -43,6 +43,14 @@ nav{display:grid;gap:6px}.nav-item{height:44px;border:0;background:transparent;b
 .mod-search{display:flex;gap:9px;margin:15px 0 23px}
 .mod-search input{flex:1;min-width:0;background:#0c1a30;border:1px solid #38577e;border-radius:9px;padding:12px 13px;color:#f1f6ff;font-size:11px;outline:none}
 .mod-search input:focus{border-color:#4b9cff}
+.mod-filter-panel{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:11px;padding:14px;margin:-8px 0 22px;background:#101f35;border:1px solid #294263;border-radius:11px}
+.mod-filter-heading{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;color:#dce8f8;font-size:10px;letter-spacing:1px}
+.mod-filter-panel label{display:flex;flex-direction:column;gap:7px;min-width:0;color:#9db5d5;font-size:9px;font-weight:800;letter-spacing:.7px}
+.mod-filter-panel select{width:100%;min-width:0;background:#0c1a30;border:1px solid #38577e;border-radius:8px;padding:10px;color:#edf3ff;font-size:10px}
+.mod-filter-reset{border:0;background:transparent;color:#76b5ff;font-size:9px;font-weight:800;cursor:pointer}
+.mod-filter-apply{align-self:end;justify-content:center;min-height:34px}
+.mod-filter-warning{grid-column:1/-1;margin:0;color:#f2c77b;font-size:10px;line-height:1.5}
+
 .mod-section-heading{display:flex;justify-content:space-between;align-items:center;margin:22px 0 11px;color:#dce8f8;font-size:12px}
 .mod-section-heading span{font-size:10px;color:#8298b8}
 .mod-results{display:grid;gap:9px}
@@ -60,7 +68,7 @@ nav{display:grid;gap:6px}.nav-item{height:44px;border:0;background:transparent;b
 .installed-mod b,.installed-mod small{display:block}
 .installed-mod b{font-size:11px}
 .installed-mod small{font-size:9px;color:#8298b8;margin-top:5px}
-@media(max-width:1050px){.mod-result{align-items:flex-start;flex-wrap:wrap}.mod-result-copy{min-width:calc(100% - 65px)}.mod-result>.primary-small{margin-left:61px}}
+@media(max-width:1050px){.mod-filter-panel{grid-template-columns:repeat(2,minmax(130px,1fr))}.mod-result{align-items:flex-start;flex-wrap:wrap}.mod-result-copy{min-width:calc(100% - 65px)}.mod-result>.primary-small{margin-left:61px}}
 
 .skin-manager{min-height:520px}
 .skin-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:20px}
