@@ -52,7 +52,7 @@ function renderInlineMarkdown(source: string): string {
     if (/caffeinemc\.net\/donate/i.test(url)) fallback = "Поддержать разработчика";
     else if (/caffeinemc\.net\/discord/i.test(url)) fallback = "Discord";
     else if (/modrinth\.com\/mod\/sodium\/versions/i.test(url)) {
-      const loader = new URL(url).searchParams.get("l");
+      const loader = url.match(/[?&]l=([a-z]+)/i)?.[1]?.toLowerCase();
       fallback = loader ? "Версии для " + loader.charAt(0).toUpperCase() + loader.slice(1) : "Версии Sodium";
     } else if (/github\.com\/CaffeineMC\/sodium\/wiki/i.test(url)) fallback = "Совместимость драйверов";
     else if (/github\.com\/CaffeineMC\/sodium\/issues/i.test(url)) fallback = "Сообщить об ошибке";
