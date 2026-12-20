@@ -22,7 +22,7 @@ declare global {
       deleteProfile: (input: { id: string }) => Promise<{ ok: boolean; filesPreserved: boolean }>;
       openProfileFolder: (input: { id: string }) => Promise<{ ok: boolean }>;
       openProfileMods: (input: { id: string }) => Promise<{ ok: boolean }>;
-      searchModrinth: (input: { profileId: string; query: string }) => Promise<Array<{ projectId: string; slug: string; title: string; description: string; author: string; downloads: number; iconUrl?: string }>>;
+      searchModrinth: (input: { profileId: string; query: string; gameVersion?: string; loader?: "fabric" | "forge" | "neoforge" | "quilt"; sort?: "downloads" | "follows" | "updated" | "relevance"; category?: string }) => Promise<Array<{ projectId: string; slug: string; title: string; description: string; author: string; downloads: number; iconUrl?: string }>>;
       getModrinthProject: (input: { profileId: string; projectId: string }) => Promise<{
         projectId: string; slug: string; title: string; description: string; body: string; author: string;
         downloads: number; followers: number; iconUrl?: string;
