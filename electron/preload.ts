@@ -12,7 +12,7 @@ contextBridge.exposeInMainWorld("bebra", {
   deleteProfile: (input: { id: string }) => ipcRenderer.invoke("profiles:delete", input),
   openProfileFolder: (input: { id: string }) => ipcRenderer.invoke("profiles:open-folder", input),
   openProfileMods: (input: { id: string }) => ipcRenderer.invoke("profiles:open-mods", input),
-  searchModrinth: (input: { profileId: string; query: string }) => ipcRenderer.invoke("mods:modrinth-search", input),
+  searchModrinth: (input: { profileId: string; query: string; gameVersion?: string; loader?: "fabric" | "forge" | "neoforge" | "quilt"; sort?: "downloads" | "follows" | "updated" | "relevance"; category?: string }) => ipcRenderer.invoke("mods:modrinth-search", input),
   getModrinthProject: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-project", input),
   getInstalledMods: (input: { profileId: string }) => ipcRenderer.invoke("mods:modrinth-installed", input),
   getModrinthVersions: (input: { profileId: string; projectId: string }) => ipcRenderer.invoke("mods:modrinth-versions", input),
