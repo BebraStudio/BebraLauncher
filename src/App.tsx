@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createElement, useEffect, useState, type ReactNode } from "react";
 import SkinManager from "./SkinManager";
 import { Home, Layers3, Download, Shirt, Settings, Newspaper, Play, StopCircle, ChevronDown, Plus, FolderOpen, Sparkles, RefreshCw, FileText, Search, Package, Trash2, Sun, Moon, ArrowLeft, ExternalLink, HeartHandshake, Copy, UserRound, Check } from "lucide-react";
 
@@ -27,6 +27,84 @@ function formatMinecraftProgressType(type: string) {
 function supportsBebraSkinMod(version: string) {
   const match = version.match(/(?:neoforge[-_])?(\d+)\.(\d+)\.(\d+)/i);
   return Boolean(match && Number(match[1]) === 21 && Number(match[2]) === 1 && Number(match[3]) >= 268);
+}
+
+
+const SAFE_DESCRIPTION_TAGS = new Set(["p","br","strong","b","em","i","s","del","u","h1","h2","h3","h4","h5","h6","ul","ol","li","blockquote","pre","code","hr","a","img","div","span","table","thead","tbody","tr","th","td","sup","sub","details","summary"]);
+function escapeDescriptionText(value: string) {
+  return value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function safeDescriptionUrl(value: string | null, image = false): string | undefined {
+  if (!value) return undefined;
+  try { const url = new URL(value, window.location.href); if (url.protocol === "https:" || url.protocol === "http:" || (!image && url.protocol === "mailto:")) return url.href; } catch { /* Invalid URL. */ }
+  return undefined;
+}
+function renderInlineMarkdown(source: string): string {
+  const tokens: string[] = [];
+  const hold = (html: string) => { const key = "@@BEBRA_TOKEN_" + tokens.length + "@@"; tokens.push(html); return key; };
+  let value = source;
+  value = value.replace(/\x60([^\x60]+)\x60/g, (_m, code: string) => hold("<code>" + escapeDescriptionText(code) + "</code>"));
+  value = value.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, alt: string, url: string, title: string) => hold('<img src="' + escapeDescriptionText(url) + '" alt="' + escapeDescriptionText(alt) + '"' + (title ? ' title="' + escapeDescriptionText(title) + '"' : "") + ">"));
+  value = value.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, label: string, url: string, title: string) => hold('<a href="' + escapeDescriptionText(url) + '"' + (title ? ' title="' + escapeDescriptionText(title) + '"' : "") + ">" + escapeDescriptionText(label) + "</a>"));
+  value = value.replace(/<!--[\s\S]*?-->/g, () => hold(""));
+  value = value.replace(/<\/?[a-zA-Z][^>]*>/g, tag => hold(tag));
+  value = escapeDescriptionText(value);
+  value = value.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/__(.+?)__/g,"<strong>$1</strong>").replace(/~~(.+?)~~/g,"<del>$1</del>").replace(/\*(.+?)\*/g,"<em>$1</em>").replace(/_(.+?)_/g,"<em>$1</em>");
+  return value.replace(/@@BEBRA_TOKEN_(\d+)@@/g, (_m,index: string) => tokens[Number(index)] || "");
+}
+function markdownToDescriptionHtml(markdown: string): string {
+  const lines = markdown.replace(/\r\n?/g,"\n").split("\n");
+  const output: string[] = [];
+  let paragraph: string[] = [];
+  let list: "ul" | "ol" | null = null;
+  let code: string[] | null = null;
+  const flushParagraph = () => { if (paragraph.length) output.push("<p>" + paragraph.map(renderInlineMarkdown).join("<br>") + "</p>"); paragraph = []; };
+  const closeList = () => { if (list) output.push("</" + list + ">"); list = null; };
+  for (const line of lines) {
+    const fence = line.match(/^\s*(\x60{3,}|~~~+)/);
+    if (fence) { flushParagraph(); closeList(); if (code) { output.push("<pre><code>" + escapeDescriptionText(code.join("\n")) + "</code></pre>"); code = null; } else code = []; continue; }
+    if (code) { code.push(line); continue; }
+    if (!line.trim()) { flushParagraph(); closeList(); continue; }
+    if (/^\s*<!--/.test(line) || /^\s*<\/?(?:center|div|table|details|summary|p|h[1-6]|ul|ol|li|blockquote|img|br)\b/i.test(line)) { flushParagraph(); closeList(); output.push(line); continue; }
+    const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (heading) { flushParagraph(); closeList(); const level = heading[1].length; output.push("<h" + level + ">" + renderInlineMarkdown(heading[2]) + "</h" + level + ">"); continue; }
+    if (/^\s{0,3}(---+|\*\*\*+|___+)\s*$/.test(line)) { flushParagraph(); closeList(); output.push("<hr>"); continue; }
+    const quote = line.match(/^\s{0,3}>\s?(.*)$/);
+    if (quote) { flushParagraph(); closeList(); output.push("<blockquote><p>" + renderInlineMarkdown(quote[1]) + "</p></blockquote>"); continue; }
+    const item = line.match(/^\s*(?:[-+*]\s+|(\d+)[.)]\s+)(.*)$/);
+    if (item) { flushParagraph(); const nextList = item[1] ? "ol" : "ul"; if (list !== nextList) { closeList(); output.push("<" + nextList + ">"); list = nextList; } output.push("<li>" + renderInlineMarkdown(item[2]) + "</li>"); continue; }
+    closeList(); paragraph.push(line);
+  }
+  flushParagraph(); closeList();
+  if (code) output.push("<pre><code>" + escapeDescriptionText(code.join("\n")) + "</code></pre>");
+  return output.join("\n");
+}
+function safeDescriptionNodes(markdown: string): ReactNode {
+  const parsed = new DOMParser().parseFromString(markdownToDescriptionHtml(markdown), "text/html");
+  const renderNode = (node: Node, index: number): ReactNode => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+    if (node.nodeType !== Node.ELEMENT_NODE) return null;
+    const element = node as Element;
+    let tag = element.tagName.toLowerCase();
+    const isCenter = tag === "center";
+    if (isCenter) tag = "div";
+    if (!SAFE_DESCRIPTION_TAGS.has(tag)) return null;
+    const children = Array.from(element.childNodes).map((child, childIndex) => renderNode(child, childIndex));
+    const props: Record<string, unknown> = { key: tag + "-" + index };
+    if (tag === "a") { const href = safeDescriptionUrl(element.getAttribute("href")); if (href) { props.href = href; props.target = "_blank"; props.rel = "noopener noreferrer"; } }
+    if (tag === "img") {
+      const src = safeDescriptionUrl(element.getAttribute("src"), true); if (!src) return null;
+      props.src = src; props.alt = element.getAttribute("alt") || ""; props.loading = "lazy"; props.referrerPolicy = "no-referrer";
+      const width = element.getAttribute("width"), height = element.getAttribute("height");
+      if (width && /^\d{1,4}$/.test(width)) props.width = Math.min(Number(width),1600);
+      if (height && /^\d{1,4}$/.test(height)) props.height = Math.min(Number(height),1200);
+    }
+    if (tag === "th" || tag === "td") { const colspan = element.getAttribute("colspan"); if (colspan && /^\d{1,2}$/.test(colspan)) props.colSpan = Math.min(Number(colspan),12); }
+    if (tag === "ol") { const start = element.getAttribute("start"); if (start && /^\d{1,4}$/.test(start)) props.start = Number(start); }
+    if (isCenter) props.className = "mod-description-center";
+    return createElement(tag, props, ...children);
+  };
+  return Array.from(parsed.body.childNodes).map((node,index) => renderNode(node,index));
 }
 
 export default function App() {
@@ -644,7 +722,7 @@ export default function App() {
           <div className="mod-project-stats"><span><b>{selectedModProject.downloads.toLocaleString("ru-RU")}</b> загрузок</span><span><b>{selectedModProject.followers.toLocaleString("ru-RU")}</b> подписчиков</span><span><b>{selectedModProject.license || "Не указана"}</b> лицензия</span><span><b>{selectedModProject.clientSide || "unknown"} / {selectedModProject.serverSide || "unknown"}</b> клиент / сервер</span></div>
           <div className="mod-project-tags">{selectedModProject.loaders.map(item => <span key={item}>{item}</span>)}{selectedModProject.categories.map(item => <span key={item}>{item}</span>)}{selectedModProject.gameVersions.slice(0, 18).map(item => <span key={item}>{item}</span>)}</div>
           {selectedModProject.gallery.length > 0 && <><h4>Скриншоты и галерея</h4><div className="mod-gallery">{selectedModProject.gallery.map((image, index) => <a key={image.url} href={image.url} target="_blank" rel="noreferrer"><img src={image.url} alt={image.title || ("Скриншот " + (index + 1))}/>{image.title && <small>{image.title}</small>}</a>)}</div></>}
-          <h4>Описание проекта</h4><div className="mod-project-body">{selectedModProject.body ? selectedModProject.body.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph.replace(/^#+\s*/, "").replace(/\*\*/g, "").replace(/\*/g, "").slice(0, 1800)}</p>) : <p>Автор не добавил подробное описание.</p>}</div>
+          <h4>Описание проекта</h4><div className="mod-project-body">{selectedModProject.body ? safeDescriptionNodes(selectedModProject.body) : <p>Автор не добавил подробное описание.</p>}</div>
           <div className="mod-project-links">{selectedModProject.sourceUrl && <a href={selectedModProject.sourceUrl} target="_blank" rel="noreferrer">Исходный код <ExternalLink size={12}/></a>}{selectedModProject.wikiUrl && <a href={selectedModProject.wikiUrl} target="_blank" rel="noreferrer">Wiki <ExternalLink size={12}/></a>}{selectedModProject.issuesUrl && <a href={selectedModProject.issuesUrl} target="_blank" rel="noreferrer">Сообщить об ошибке <ExternalLink size={12}/></a>}</div>
         </section>}
         <div className="mod-section-heading"><b>{modQuery.trim() ? "Результаты поиска" : "Популярные моды для этой сборки"}</b><span>{modResults.length} модов</span></div>
