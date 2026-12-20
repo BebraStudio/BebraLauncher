@@ -148,7 +148,7 @@ export default function App() {
     if (selected && ["fabric", "forge", "neoforge"].includes(selected.loader)) void searchMods("");
     else setModResults([]);
   }
-  }, [tab, profile]);
+  }, [tab, profile, profiles]);
   useEffect(() => {
     const offStatus = window.bebra.onStatus(value => {
       setStatus(value.message);
@@ -433,7 +433,7 @@ export default function App() {
     finally { setLoadingInstalledMods(false); }
   }
 
-  async function searchMods() {
+  async function searchMods(query = modQuery) {
     if (!profile) { setNotice("Сначала выбери сборку."); return; }
     setSearchingMods(true);
     try {
