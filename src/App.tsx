@@ -90,7 +90,7 @@ function safeDescriptionNodes(markdown: string): ReactNode {
     if (isCenter) tag = "div";
     if (!SAFE_DESCRIPTION_TAGS.has(tag)) return null;
     const children = Array.from(element.childNodes).map((child, childIndex) => renderNode(child, childIndex));
-    const props: Record<string, unknown> = { key: tag + "-" + index };
+    const props: Record<string, any> = { key: tag + "-" + index };
     if (tag === "a") { const href = safeDescriptionUrl(element.getAttribute("href")); if (href) { props.href = href; props.target = "_blank"; props.rel = "noopener noreferrer"; } }
     if (tag === "img") {
       const src = safeDescriptionUrl(element.getAttribute("src"), true); if (!src) return null;
