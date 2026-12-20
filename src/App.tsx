@@ -41,7 +41,7 @@ function safeDescriptionUrl(value: string | null, image = false): string | undef
 }
 function renderInlineMarkdown(source: string): string {
   const tokens: string[] = [];
-  const hold = (html: string) => { const key = "\uE000" + tokens.length + "\uE001"; tokens.push(html); return key; };
+  const hold = (html: string) => { const key = "\uE100" + tokens.length + "\uE101"; tokens.push(html); return key; };
   let value = source;
   value = value.replace(/\x60([^\x60]+)\x60/g, (_m, code: string) => hold("<code>" + escapeDescriptionText(code) + "</code>"));
   value = value.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)(?:\s+"([^"]*)")?\)/g, (_m, alt: string, url: string, title: string) => hold('<img src="' + escapeDescriptionText(url) + '" alt="' + escapeDescriptionText(alt) + '"' + (title ? ' title="' + escapeDescriptionText(title) + '"' : "") + ">"));
@@ -50,7 +50,7 @@ function renderInlineMarkdown(source: string): string {
   value = value.replace(/<\/?[a-zA-Z][^>]*>/g, tag => hold(tag));
   value = escapeDescriptionText(value);
   value = value.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/__(.+?)__/g,"<strong>$1</strong>").replace(/~~(.+?)~~/g,"<del>$1</del>").replace(/\*(.+?)\*/g,"<em>$1</em>").replace(/_(.+?)_/g,"<em>$1</em>");
-  return value.replace(/\uE000(\d+)\uE001/g, (_m,index: string) => tokens[Number(index)] || "");
+  return value.replace(/\uE100(\d+)\uE101/g, (_m,index: string) => tokens[Number(index)] || "");
 }
 function markdownToDescriptionHtml(markdown: string): string {
   const lines = markdown.replace(/\r\n?/g,"\n").split("\n");
