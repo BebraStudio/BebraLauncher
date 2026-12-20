@@ -110,6 +110,10 @@ export default function App() {
   type ModrinthHit = { projectId: string; slug: string; title: string; description: string; author: string; downloads: number; iconUrl?: string };
   type InstalledMod = { projectId: string; title: string; fileName: string; versionId: string; versionNumber: string; installedAt: string };
   const [modQuery, setModQuery] = useState("");
+  const [modSort, setModSort] = useState<"downloads" | "follows" | "updated" | "relevance">("downloads");
+  const [modCategory, setModCategory] = useState("all");
+  const [modGameVersion, setModGameVersion] = useState("profile");
+  const [modLoader, setModLoader] = useState("profile");
   const [modResults, setModResults] = useState<ModrinthHit[]>([]);
   const [installedMods, setInstalledMods] = useState<InstalledMod[]>([]);
   const [searchingMods, setSearchingMods] = useState(false);
@@ -434,12 +438,22 @@ export default function App() {
   }
 
   async function searchMods(query = modQuery) {
-    if (!profile) { setNotice("Сначала выбери сборку."); return; }
+    const selected = profiles.find(item => item.id === profile);
+    if (!selected) { setNotice("Сначала выбери сборку."); return; }
+    const gameVersion = modGameVersion === "profile" ? selected.version : modGameVersion;
+    const loader = modLoader === "profile" ? selected.loader : modLoader;
+    if (!["fabric", "forge", "neoforge", "quilt"].includes(loader)) {
+      setNotice("Для каталога выбери Fabric, Forge, NeoForge или Quilt.");
+      return;
+    }
     setSearchingMods(true);
     try {
-      const results = await window.bebra.searchModrinth({ profileId: profile, query });
+      const results = await window.bebra.searchModrinth({
+        profileId: profile, query, gameVersion, loader,
+        sort: modSort, category: modCategory === "all" ? undefined : modCategory
+      });
       setModResults(results);
-      if (!results.length) setNotice("Modrinth ничего не нашёл. Попробуй другое название.");
+      if (!results.length) setNotice("Modrinth ничего не нашёл. Попробуй изменить фильтры.");
     } catch (error) { setNotice(`Ошибка поиска Modrinth: ${String(error)}`); }
     finally { setSearchingMods(false); }
   }
@@ -585,8 +599,35 @@ export default function App() {
         </div>
         <form className="mod-search" onSubmit={e => { e.preventDefault(); void searchMods(); }}>
           <input value={modQuery} onChange={e => setModQuery(e.target.value)} placeholder="Найти мод по названию, например Create или Sodium"/>
-          <button className="primary-small" type="submit" disabled={searchingMods || !["fabric","forge","neoforge"].includes(profiles.find(item => item.id === profile)?.loader || "")}><Search size={15}/>{searchingMods ? "ПОИСК…" : "НАЙТИ МОДЫ"}</button>
+          <button className="primary-small" type="submit" disabled={searchingMods}><Search size={15}/>{searchingMods ? "ПОИСК…" : "НАЙТИ МОДЫ"}</button>
         </form>
+        <div className="mod-filter-panel">
+          <div className="mod-filter-heading"><b>ФИЛЬТРЫ КАТАЛОГА</b><button type="button" className="mod-filter-reset" onClick={() => { setModSort("downloads"); setModCategory("all"); setModGameVersion("profile"); setModLoader("profile"); void searchMods(); }}>СБРОСИТЬ</button></div>
+          <label>СОРТИРОВКА
+            <select value={modSort} onChange={e => setModSort(e.target.value as typeof modSort)}>
+              <option value="downloads">По популярности</option><option value="follows">По подписчикам</option><option value="updated">По обновлению</option><option value="relevance">По релевантности</option>
+            </select>
+          </label>
+          <label>ВЕРСИЯ MINECRAFT
+            <select value={modGameVersion} onChange={e => setModGameVersion(e.target.value)}>
+              <option value="profile">Версия выбранной сборки ({profiles.find(item => item.id === profile)?.version || "—"})</option>
+              {versions.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label>ЗАГРУЗЧИК
+            <select value={modLoader} onChange={e => setModLoader(e.target.value)}>
+              <option value="profile">Загрузчик сборки ({profiles.find(item => item.id === profile)?.loader || "—"})</option>
+              <option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option><option value="quilt">Quilt</option>
+            </select>
+          </label>
+          <label>КАТЕГОРИЯ
+            <select value={modCategory} onChange={e => setModCategory(e.target.value)}>
+              <option value="all">Все категории</option><option value="optimization">Оптимизация</option><option value="technology">Технологии</option><option value="magic">Магия</option><option value="adventure">Приключения</option><option value="worldgen">Генерация мира</option><option value="decoration">Декор</option><option value="utility">Утилиты</option><option value="equipment">Экипировка</option><option value="library">Библиотеки</option><option value="food">Еда</option><option value="mobs">Мобы</option><option value="transportation">Транспорт</option>
+            </select>
+          </label>
+          <button type="button" className="secondary-button mod-filter-apply" disabled={searchingMods} onClick={() => void searchMods()}>{searchingMods ? "ПРИМЕНЯЕМ…" : "ПРИМЕНИТЬ ФИЛЬТРЫ"}</button>
+          {(modGameVersion !== "profile" && modGameVersion !== profiles.find(item => item.id === profile)?.version || modLoader !== "profile" && modLoader !== profiles.find(item => item.id === profile)?.loader) && <p className="mod-filter-warning">Ты просматриваешь моды не для активной сборки. Установка будет доступна только для совместимых с ней модов.</p>}
+        </div>
 
         {selectedModProject && <section className="mod-project-page">
           <div className="mod-project-top"><button className="secondary-button" onClick={() => setSelectedModProject(null)}><ArrowLeft size={14}/> Назад к каталогу</button><span className="mod-project-kicker">MODRINTH • СТРАНИЦА ПРОЕКТА</span></div>
