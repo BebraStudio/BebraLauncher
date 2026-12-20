@@ -142,7 +142,12 @@ export default function App() {
     }
   }, [offlineAccounts, activeAccount, activeAccountId]);
   useEffect(() => {
-    if (tab === "mods" && profile) {\n    void loadInstalledMods(profile);\n    const selected = profiles.find(item => item.id === profile);\n    if (selected && ["fabric", "forge", "neoforge"].includes(selected.loader)) void searchMods("");\n    else setModResults([]);\n  }
+    if (tab === "mods" && profile) {
+    void loadInstalledMods(profile);
+    const selected = profiles.find(item => item.id === profile);
+    if (selected && ["fabric", "forge", "neoforge"].includes(selected.loader)) void searchMods("");
+    else setModResults([]);
+  }
   }, [tab, profile]);
   useEffect(() => {
     const offStatus = window.bebra.onStatus(value => {
