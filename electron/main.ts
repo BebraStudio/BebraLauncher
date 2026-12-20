@@ -1065,7 +1065,7 @@ ipcMain.handle("mods:modrinth-search", async (event, input: {
   requireModrinthProfile(profile);
   const query = String(input?.query ?? "").trim().slice(0, 100);
   const gameVersion = String(input?.gameVersion ?? profile.version).slice(0, 32);
-  if (!/^\\d+\\.\\d+(?:\\.\\d+)?$/.test(gameVersion)) throw new Error("Некорректная версия Minecraft для фильтра.");
+  if (!/^\d+\.\d+(?:\.\d+)?$/.test(gameVersion)) throw new Error("Некорректная версия Minecraft для фильтра.");
   const allowedLoaders = ["fabric", "forge", "neoforge", "quilt"];
   const loader = allowedLoaders.includes(String(input?.loader)) ? input.loader! : profile.loader;
   const allowedSorts = ["downloads", "follows", "updated", "relevance"];
