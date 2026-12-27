@@ -254,7 +254,7 @@ html[data-theme="light"] .mod-version-select option{background:#fff;color:#1b2b4
 /* BebraLauncher 1.1.0 — BebraCraft support page */
 .support-page>p{max-width:680px;color:#9db2cf;font-size:12px;line-height:1.7}
 .support-hero{display:flex;align-items:center;gap:18px;margin:24px 0 14px;padding:22px;border:1px solid #315276;border-radius:15px;background:linear-gradient(120deg,#142b49,#172238 68%,#382332)}
-.support-mark{display:grid;place-items:center;width:68px;height:68px;flex-shrink:0;border-radius:19px;background:linear-gradient(145deg,#2563eb,#7c3aed 58%,#dc2626);color:white;font-size:36px;font-weight:900;box-shadow:0 10px 28px #050b1880}
+.support-mark{display:block;width:76px;height:76px;flex-shrink:0;object-fit:contain;border-radius:14px;filter:drop-shadow(0 8px 18px #050b1880)}
 .support-kicker{font-size:9px;font-weight:800;letter-spacing:1.5px;color:#8db8ed}
 .support-hero h3{margin:5px 0;color:#f1f6ff;font-size:23px}
 .support-hero p{margin:0;color:#a8bdd8;font-size:11px;line-height:1.6}
@@ -312,7 +312,7 @@ html[data-theme="light"] .update-progress small{color:#647791}
 /* BebraLauncher 1.4.0 home dashboard */
 .quick-icon.green{background:#174a3d;color:#67e0b0}
 .home-server-banner{display:flex;align-items:center;gap:15px;margin-top:14px;padding:15px 18px;border:1px solid #31506a;border-radius:12px;background:linear-gradient(105deg,#102b38,#15223a 62%,#29213a)}
-.home-server-mark{width:42px;height:42px;flex-shrink:0;display:grid;place-items:center;border-radius:12px;background:linear-gradient(135deg,#1674e8,#e43c4d);font-size:23px;font-weight:900;box-shadow:0 7px 20px #1764c633}
+.home-server-mark{width:48px;height:48px;flex-shrink:0;display:block;object-fit:contain;border-radius:10px;filter:drop-shadow(0 5px 12px #1764c633)}
 .home-server-copy{flex:1;min-width:0}
 .home-server-copy .eyebrow{display:block;font-size:8px}
 .home-server-copy>b{display:block;margin-top:4px;font-size:14px}
@@ -351,3 +351,17 @@ html[data-theme="light"] .mod-project-body code{background:#e8eff8;color:#245b98
 html[data-theme="light"] .mod-project-body pre{background:#f0f4f9;border-color:#d4dfed}
 html[data-theme="light"] .mod-project-body pre code{color:#334963}
 html[data-theme="light"] .mod-project-body th{background:#edf3fa;color:#1b2d48}
+
+
+/* Home support callout */
+.home-support-banner{display:flex;align-items:center;gap:13px;margin-top:12px;padding:14px 17px;border:1px solid #3c4564;border-radius:12px;background:linear-gradient(105deg,#182744,#29203b)}
+.home-support-icon{width:38px;height:38px;flex-shrink:0;display:grid;place-items:center;border-radius:11px;background:#563b78;color:#e3c9ff}
+.home-support-banner>div:nth-child(2){flex:1;min-width:0}
+.home-support-banner b{display:block;color:#f1f5ff;font-size:12px}
+.home-support-banner p{margin:4px 0 0;color:#aab8d0;font-size:10px;line-height:1.5}
+.home-support-banner button{flex-shrink:0}
+html[data-theme="light"] .home-support-banner{background:linear-gradient(105deg,#edf2ff,#f4effa);border-color:#d8dced}
+html[data-theme="light"] .home-support-banner b{color:#1b2d48}
+html[data-theme="light"] .home-support-banner p{color:#647791}
+html[data-theme="light"] .home-support-icon{background:#e8ddfa;color:#7043a4}
+@media(max-width:760px){.home-support-banner{align-items:flex-start;flex-wrap:wrap}.home-support-banner button{margin-left:51px}}
