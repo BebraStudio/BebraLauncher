@@ -1390,7 +1390,9 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
     root = profile.directory;
     gameDirectory = path.join(root, ".bebra-sessions", sessionId);
     await fs.mkdir(gameDirectory, { recursive: true });
-    for (const sharedFolder of ["mods", "config", "resourcepacks", "shaderpacks"]) {
+    // Keep game data isolated per launch while sharing downloaded Minecraft runtime data.
+    // MCLC resolves versions, libraries, and assets relative to options.root.
+    for (const sharedFolder of ["assets", "libraries", "versions", "mods", "config", "resourcepacks", "shaderpacks"]) {
       const source = path.join(root, sharedFolder);
       const target = path.join(gameDirectory, sharedFolder);
       await fs.mkdir(source, { recursive: true });
@@ -1455,7 +1457,9 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
   try {
     const child = await client.launch({
       authorization: Authenticator.getAuth(nickname),
-      root,
+      // MCLC derives --gameDir from root. Use the per-session directory here,
+      // with shared runtime folders linked above, instead of appending a second --gameDir.
+      root: gameDirectory,
       version: { number: version, type: "release", ...(profile.loader !== "vanilla" && profile.loaderProfileId ? { custom: profile.loaderProfileId } : {}) },
       memory: { max: `${runtime.maxRam}G`, min: `${runtime.minRam}G` },
       // MCLC 3.18.1 builds a plain -cp command and ignores arguments.jvm from
@@ -1463,7 +1467,6 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
       customArgs: profile.loader === "neoforge"
         ? await getNeoForgeJvmArguments(profile)
         : [],
-      customLaunchArgs: ["--gameDir", gameDirectory],
       javaPath: runtime.javaPath
     });
     if (!child) throw new Error("Minecraft Launcher Core не вернул процесс игры.");
