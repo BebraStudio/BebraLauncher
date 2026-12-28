@@ -555,7 +555,7 @@ async function normalizeInstalledVersionMetadata(profile: GameProfile, versionId
   writeLog("INFO", `Нормализованы игровые аргументы профиля ${versionId}: добавлено аргументов ${normalized.added}.`);
 }
 
-async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> {
+async function getNeoForgeJvmArguments(profile: GameProfile, gameDirectory: string): Promise<string[]> {
   const versionId = profile.loaderProfileId;
   if (!versionId || !isSafeVersionFolderName(versionId)) {
     throw new Error("Не найден идентификатор установленной NeoForge-сборки.");
@@ -571,9 +571,9 @@ async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> 
   for (const original of raw) {
     if (skipNext) { skipNext = false; continue; }
     const value = original
-      .replaceAll("\${library_directory}", path.join(profile.directory, "libraries"))
+      .replaceAll("\${library_directory}", path.join(gameDirectory, "libraries"))
       .replaceAll("\${classpath_separator}", path.delimiter)
-      .replaceAll("\${game_directory}", profile.directory)
+      .replaceAll("\${game_directory}", gameDirectory)
       // MCLC 3.18.1 uses the instance root as its native directory for MC 1.19+.
       .replaceAll("\${natives_directory}", profile.directory)
       .replaceAll("\${launcher_name}", "BebraLauncher")
@@ -601,7 +601,7 @@ async function getNeoForgeJvmArguments(profile: GameProfile): Promise<string[]> 
   if (!modulePathValue) throw new Error("Метаданные NeoForge содержат пустой путь к Java-модулям.");
 
   const moduleFiles = modulePathValue.split(path.delimiter).filter(Boolean);
-  const libraryRoot = path.resolve(profile.directory, "libraries");
+  const libraryRoot = path.resolve(gameDirectory, "libraries");
   for (const file of moduleFiles) {
     if (!path.isAbsolute(file)) {
       throw new Error("Метаданные NeoForge содержат некорректный путь к Java-модулю.");
@@ -1465,7 +1465,7 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
       // MCLC 3.18.1 builds a plain -cp command and ignores arguments.jvm from
       // modern NeoForge metadata. Reuse NeoForge's own JVM module-path arguments.
       customArgs: profile.loader === "neoforge"
-        ? await getNeoForgeJvmArguments(profile)
+        ? await getNeoForgeJvmArguments(profile, gameDirectory)
         : [],
       javaPath: runtime.javaPath
     });
