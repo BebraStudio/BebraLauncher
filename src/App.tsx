@@ -125,7 +125,18 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [theme, setTheme] = useState<"dark" | "light" | "new-year">(() => {
     const saved = localStorage.getItem("bebra-theme");
-    return saved === "light" || saved === "new-year" ? saved : "dark";
+    if (saved === "dark" || saved === "light" || saved === "new-year") return saved;
+
+    // На первой установке включаем праздничное оформление в новогодний сезон:
+    // с 20 декабря по 14 января включительно (локальное время игрока).
+    const now = new Date();
+    const month = now.getMonth();
+    const day = now.getDate();
+    const isNewYearSeason =
+      (month === 11 && day >= 20) ||
+      (month === 0 && day <= 14);
+
+    return isNewYearSeason ? "new-year" : "dark";
   });
   const [showNewYearGreeting, setShowNewYearGreeting] = useState(false);
   const [profileFilter, setProfileFilter] = useState("");
@@ -794,7 +805,7 @@ export default function App() {
         <div className="support-note"><HeartHandshake size={18}/><span><b>Спасибо, что поддерживаешь проект!</b><small>Даже просто играя на сервере и рассказывая о нём друзьям, ты помогаешь BebraCraft развиваться.</small></span></div>
       </section>}
       {tab === "news" && <section className="content-panel"><div className="eyebrow">ОБНОВЛЕНИЯ</div><h2>Новости</h2><div className="news-card"><div className="news-date">15 ДЕКАБРЯ 2026 • РЕЛИЗ 1.0.0</div><h3>Первый официальный релиз BebraLauncher!</h3><p>BebraLauncher 1.0.0 — первый официальный релиз лаунчера BebraCraft. Спасибо всем, кто следил за разработкой и помогал проекту стать лучше. Это только начало — впереди новые обновления и возможности!</p></div><div className="news-card"><div className="news-date">08 ДЕКАБРЯ 2026 • DEVLOG 002</div><h3>BebraLauncher учится запускать Minecraft</h3><p>Добавлен первый этап установки и запуска чистого Minecraft Java Edition с локальным офлайн-ником.</p></div></section>}
-      {tab === "settings" && <section className="content-panel"><div className="eyebrow">АККАУНТ И НАСТРОЙКИ</div><h2>Настройки лаунчера</h2><div className="setting-row theme-setting"><div><b>Оформление лаунчера</b><small>Выбери тёмную, светлую или праздничную тему. Настройка сохраняется после перезапуска.</small></div><div className="theme-switch theme-switch-three"><button className={theme === "dark" ? "selected" : ""} onClick={() => setTheme("dark")}><Moon size={15}/> Тёмная</button><button className={theme === "light" ? "selected" : ""} onClick={() => setTheme("light")}><Sun size={15}/> Светлая</button><button className={theme === "new-year" ? "selected" : ""} onClick={() => setTheme("new-year")}><Sparkles size={15}/> Новогодняя</button></div></div>
+      {tab === "settings" && <section className="content-panel"><div className="eyebrow">АККАУНТ И НАСТРОЙКИ</div><h2>Настройки лаунчера</h2><div className="setting-row theme-setting"><div><b>Оформление лаунчера</b><small>При первой установке в период с 20 декабря по 14 января новогодняя тема включается автоматически. Выбор сохраняется после перезапуска.</small></div><div className="theme-switch theme-switch-three"><button className={theme === "dark" ? "selected" : ""} onClick={() => setTheme("dark")}><Moon size={15}/> Тёмная</button><button className={theme === "light" ? "selected" : ""} onClick={() => setTheme("light")}><Sun size={15}/> Светлая</button><button className={theme === "new-year" ? "selected" : ""} onClick={() => setTheme("new-year")}><Sparkles size={15}/> Новогодняя</button></div></div>
       <div className="setting-row"><div><b>Обновления BebraLauncher</b><small>Лаунчер автоматически проверяет новые стабильные версии при запуске.</small></div><button className="secondary-button" onClick={() => void checkLauncherUpdates()}>Проверить обновления</button></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Java Runtime</b><small>{runtime.javaVersion}</small></div><span className={`tag ${runtime.javaPath ? "" : "tag-warning"}`}>{runtime.javaPath ? "ГОТОВА" : "НЕ НАЙДЕНА"}</span></div><div className="runtime-path">{runtime.javaPath || "Java не выбрана. Minecraft не сможет запуститься."}</div><div className="runtime-actions"><button className="secondary-button" onClick={() => void detectJava()}>Найти автоматически</button><button className="secondary-button" onClick={() => void chooseJava()}><FolderOpen size={15}/> Выбрать Java…</button></div><small className="runtime-hint">На Windows лаунчер использует javaw.exe, чтобы не открывать отдельное чёрное окно Java. Если выбрать java.exe, лаунчер автоматически попробует найти соседний javaw.exe.</small></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Оперативная память Minecraft</b><small>Всего обнаружено в системе: {runtime.totalRam} ГБ. Рекомендуется оставить Windows не менее 1 ГБ.</small></div></div><div className="ram-controls"><label>Минимум, ГБ<input type="number" min="1" max={Math.max(1, runtime.totalRam - 1)} value={runtime.minRam} onChange={e => setRuntime(v => ({ ...v, minRam: Number(e.target.value) }))}/></label><label>Максимум, ГБ<input type="number" min={runtime.minRam} max={Math.max(1, runtime.totalRam - 1)} value={runtime.maxRam} onChange={e => setRuntime(v => ({ ...v, maxRam: Number(e.target.value) }))}/></label><button className="primary-small" disabled={savingRuntime} onClick={() => void saveRamSettings()}>{savingRuntime ? "СОХРАНЕНИЕ…" : "СОХРАНИТЬ RAM"}</button></div><small className="runtime-hint">Изменение применяется при следующем запуске Minecraft. Не выделяй игре всю память компьютера.</small></div>
