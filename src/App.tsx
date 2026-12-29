@@ -123,7 +123,11 @@ function safeDescriptionNodes(markdown: string): ReactNode {
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("home");
-  const [theme, setTheme] = useState<"dark" | "light">(() => localStorage.getItem("bebra-theme") === "light" ? "light" : "dark");
+  const [theme, setTheme] = useState<"dark" | "light" | "new-year">(() => {
+    const saved = localStorage.getItem("bebra-theme");
+    return saved === "light" || saved === "new-year" ? saved : "dark";
+  });
+  const [showNewYearGreeting, setShowNewYearGreeting] = useState(false);
   const [profileFilter, setProfileFilter] = useState("");
   type ModrinthProjectDetails = { projectId: string; slug: string; title: string; description: string; body: string; author: string; downloads: number; followers: number; iconUrl?: string; gallery: Array<{ url: string; title?: string; description?: string }>; categories: string[]; gameVersions: string[]; loaders: string[]; license?: string; sourceUrl?: string; issuesUrl?: string; wikiUrl?: string; clientSide?: string; serverSide?: string; publishedAt?: string; updatedAt?: string };
   const [selectedModProject, setSelectedModProject] = useState<ModrinthProjectDetails | null>(null);
@@ -228,6 +232,17 @@ export default function App() {
   const [updateError, setUpdateError] = useState("");
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("bebra-theme", theme); }, [theme]);
+  useEffect(() => {
+    const now = new Date();
+    if (now.getMonth() === 0 && now.getDate() === 1) {
+      const greetingKey = `bebra-new-year-greeting-${now.getFullYear()}`;
+      if (localStorage.getItem(greetingKey) !== "shown") setShowNewYearGreeting(true);
+    }
+  }, []);
+  function closeNewYearGreeting() {
+    localStorage.setItem(`bebra-new-year-greeting-${new Date().getFullYear()}`, "shown");
+    setShowNewYearGreeting(false);
+  }
   useEffect(() => { if (profile) localStorage.setItem("bebra-active-profile", profile); }, [profile]);
   useEffect(() => {
     localStorage.setItem("bebra-offline-accounts", JSON.stringify(offlineAccounts));
@@ -659,12 +674,13 @@ export default function App() {
     (modGameVersion === "profile" || modGameVersion === activeModProfile.version) &&
     (modLoader === "profile" || modLoader === activeModProfile.loader));
 
-  return <div className="app-shell" data-theme={theme}>
+  return <div className={`app-shell ${theme === "new-year" ? "new-year-theme" : ""}`} data-theme={theme}>
+    <div className="newyear-garland" aria-hidden="true"/>
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">B</div><div><strong>BEBRA<span>LAUNCHER</span></strong><small>PLAY YOUR WAY</small></div></div>
       <div className="nav-caption">МЕНЮ</div>
       <nav>{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${tab === item.id ? "active" : ""}`} onClick={() => setTab(item.id)}><Icon size={18}/><span>{item.label}</span></button>; })}</nav>
-      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 1.4.0 • MODRINTH</small></div>
+      <div className="sidebar-bottom"><div className="mini-status"><span className="status-dot"/> {launching ? "Запуск игры" : gameRunning ? "Minecraft запущен" : "Лаунчер готов"}</div><small>BUILD 1.5.0 • MODRINTH</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><div className="eyebrow">BEBRACRAFT PROJECT</div><h1>{title}</h1></div><div className="top-actions account-area"><button className="account-chip" onClick={() => { setAccountMenuOpen(value => !value); setAccountError(""); }} aria-expanded={accountMenuOpen}><div className="avatar">{nickname.slice(0,1).toUpperCase()}</div><div><b>{nickname}</b><small>Офлайн-профиль</small></div><ChevronDown size={15}/></button>{accountMenuOpen && <div className="account-menu"><div className="account-menu-heading">МОИ АККАУНТЫ</div>{offlineAccounts.map(item => <div className={`account-menu-row ${activeAccount?.id === item.id ? "active" : ""}`} key={item.id}><button className="account-select" onClick={() => { setActiveAccountId(item.id); setAccountMenuOpen(false); setAccountError(""); }}><UserRound size={15}/><span>{item.name}<small>Офлайн-профиль</small></span>{activeAccount?.id === item.id && <Check size={15}/>}</button><button className="account-remove" title={`Удалить ${item.name}`} onClick={() => removeOfflineAccount(item.id)}><Trash2 size={14}/></button></div>)}<div className="account-add"><div className="account-menu-heading">ДОБАВИТЬ ОФЛАЙН-АККАУНТ</div><input value={newOfflineNickname} maxLength={16} onChange={event => { setNewOfflineNickname(event.target.value); setAccountError(""); }} onKeyDown={event => { if (event.key === "Enter") addOfflineAccount(); }} placeholder="Например, BebraPlayer"/><button className="primary-small" onClick={addOfflineAccount}><Plus size={14}/> Добавить аккаунт</button>{accountError && <small className="account-error">{accountError}</small>}</div></div>}</div></header>
@@ -672,7 +688,7 @@ export default function App() {
         <section className="hero"><div className="hero-glow"/><div className="hero-copy"><div className="pill"><Sparkles size={13}/> ТВОЙ МИР — ТВОИ ПРАВИЛА</div><h2>Время играть.<br/><span>Твой Minecraft.</span></h2><p>Выбери сборку — BebraLauncher запустит Minecraft в её собственном каталоге. Миры, настройки и будущие моды разных сборок не смешиваются.</p>
           <div className="launch-controls"><label>ОФЛАЙН-НИК<input value={nickname} maxLength={16} onChange={e => updateActiveAccountName(e.target.value)} placeholder="Например, Player123"/></label><label>ВЕРСИЯ MINECRAFT<select value={profiles.find(item => item.id === profile)?.version || version} disabled={profiles.find(item => item.id === profile)?.loader !== "vanilla"} onChange={e => { setVersion(e.target.value); if (profile) void changeProfileVersion(profile, e.target.value); }}>{versions.map(v => <option key={v} value={v}>{v}</option>)}</select></label></div>
           <div className="hero-buttons"><button className="play-button" disabled={launching} onClick={() => void launchGame()}><Play size={18} fill="currentColor"/> {launching ? "ЗАПУСК…" : gameRunning ? "ЗАПУСТИТЬ ЕЩЁ" : "ИГРАТЬ"}</button><button className="secondary-button" onClick={() => void refreshVersions()} disabled={loadingVersions}><RefreshCw size={15}/> {loadingVersions ? "Обновление…" : "Обновить версии"}</button></div>
-        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><img className="shlepa-minecart" src="https://i.postimg.cc/HxWRhy9X/shlepa-v-vagonetke-no-bg-preview-%28carve-photos%29.png" alt="Шлёпа в майнкрафтовской вагонетке"/><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>1.4.0</span></div></section>
+        </div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><img className="shlepa-minecart" src="https://i.postimg.cc/HxWRhy9X/shlepa-v-vagonetke-no-bg-preview-%28carve-photos%29.png" alt="Шлёпа в майнкрафтовской вагонетке"/><div className="floating-tag">JAVA EDITION <b>●</b></div></div><div className="hero-footer"><span><i/> {status.toUpperCase()}</span><span>1.5.0</span></div></section>
         {gameSessions.length > 0 && <div className="launch-status"><b>Запущенные игры</b>{gameSessions.map(session => <div key={session.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginTop:8}}><span>{session.nickname} · {session.profileName} · {session.status === "starting" ? "Запускается" : "Работает"}</span><button className="secondary-button" disabled={stoppingSessions.includes(session.id)} onClick={() => void window.bebra.stopMinecraft({sessionId:session.id}).then(() => setStoppingSessions(current => [...new Set([...current,session.id])])).catch(error => setNotice(String(error)))}><StopCircle size={14}/> {stoppingSessions.includes(session.id) ? "Завершение…" : "Остановить"}</button></div>)}</div>}
         <div className="launch-status"><b>{status}</b><span>{progress || "Уже имеющиеся игровые файлы будут переиспользованы; недостающие лаунчер докачает."}</span>{launching && <div className="launch-progress-track"><div className="launch-progress-fill" style={{ width: `${progressPercent ?? 0}%` }}/></div>}</div>
         <div className="minecraft-location"><div><b>Папка Minecraft</b><small>{minecraftDirectory?.path || "Определяем расположение…"}</small><em>{minecraftDirectory?.exists ? `Найдено папок версий: ${minecraftDirectory.installedVersions.length}` : "Папка пока не найдена — будет создана при запуске"}</em></div><button className="secondary-button" onClick={() => void chooseMinecraftDirectory()}><FolderOpen size={15}/> Выбрать папку</button></div>
@@ -778,7 +794,7 @@ export default function App() {
         <div className="support-note"><HeartHandshake size={18}/><span><b>Спасибо, что поддерживаешь проект!</b><small>Даже просто играя на сервере и рассказывая о нём друзьям, ты помогаешь BebraCraft развиваться.</small></span></div>
       </section>}
       {tab === "news" && <section className="content-panel"><div className="eyebrow">ОБНОВЛЕНИЯ</div><h2>Новости</h2><div className="news-card"><div className="news-date">15 ДЕКАБРЯ 2026 • РЕЛИЗ 1.0.0</div><h3>Первый официальный релиз BebraLauncher!</h3><p>BebraLauncher 1.0.0 — первый официальный релиз лаунчера BebraCraft. Спасибо всем, кто следил за разработкой и помогал проекту стать лучше. Это только начало — впереди новые обновления и возможности!</p></div><div className="news-card"><div className="news-date">08 ДЕКАБРЯ 2026 • DEVLOG 002</div><h3>BebraLauncher учится запускать Minecraft</h3><p>Добавлен первый этап установки и запуска чистого Minecraft Java Edition с локальным офлайн-ником.</p></div></section>}
-      {tab === "settings" && <section className="content-panel"><div className="eyebrow">АККАУНТ И НАСТРОЙКИ</div><h2>Настройки лаунчера</h2><div className="setting-row theme-setting"><div><b>Оформление лаунчера</b><small>Выбери тему. Настройка сохраняется после перезапуска.</small></div><div className="theme-switch"><button className={theme === "dark" ? "selected" : ""} onClick={() => setTheme("dark")}><Moon size={15}/> Тёмная</button><button className={theme === "light" ? "selected" : ""} onClick={() => setTheme("light")}><Sun size={15}/> Светлая</button></div></div>
+      {tab === "settings" && <section className="content-panel"><div className="eyebrow">АККАУНТ И НАСТРОЙКИ</div><h2>Настройки лаунчера</h2><div className="setting-row theme-setting"><div><b>Оформление лаунчера</b><small>Выбери тёмную, светлую или праздничную тему. Настройка сохраняется после перезапуска.</small></div><div className="theme-switch theme-switch-three"><button className={theme === "dark" ? "selected" : ""} onClick={() => setTheme("dark")}><Moon size={15}/> Тёмная</button><button className={theme === "light" ? "selected" : ""} onClick={() => setTheme("light")}><Sun size={15}/> Светлая</button><button className={theme === "new-year" ? "selected" : ""} onClick={() => setTheme("new-year")}><Sparkles size={15}/> Новогодняя</button></div></div>
       <div className="setting-row"><div><b>Обновления BebraLauncher</b><small>Лаунчер автоматически проверяет новые стабильные версии при запуске.</small></div><button className="secondary-button" onClick={() => void checkLauncherUpdates()}>Проверить обновления</button></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Java Runtime</b><small>{runtime.javaVersion}</small></div><span className={`tag ${runtime.javaPath ? "" : "tag-warning"}`}>{runtime.javaPath ? "ГОТОВА" : "НЕ НАЙДЕНА"}</span></div><div className="runtime-path">{runtime.javaPath || "Java не выбрана. Minecraft не сможет запуститься."}</div><div className="runtime-actions"><button className="secondary-button" onClick={() => void detectJava()}>Найти автоматически</button><button className="secondary-button" onClick={() => void chooseJava()}><FolderOpen size={15}/> Выбрать Java…</button></div><small className="runtime-hint">На Windows лаунчер использует javaw.exe, чтобы не открывать отдельное чёрное окно Java. Если выбрать java.exe, лаунчер автоматически попробует найти соседний javaw.exe.</small></div>
       <div className="runtime-card"><div className="runtime-heading"><div><b>Оперативная память Minecraft</b><small>Всего обнаружено в системе: {runtime.totalRam} ГБ. Рекомендуется оставить Windows не менее 1 ГБ.</small></div></div><div className="ram-controls"><label>Минимум, ГБ<input type="number" min="1" max={Math.max(1, runtime.totalRam - 1)} value={runtime.minRam} onChange={e => setRuntime(v => ({ ...v, minRam: Number(e.target.value) }))}/></label><label>Максимум, ГБ<input type="number" min={runtime.minRam} max={Math.max(1, runtime.totalRam - 1)} value={runtime.maxRam} onChange={e => setRuntime(v => ({ ...v, maxRam: Number(e.target.value) }))}/></label><button className="primary-small" disabled={savingRuntime} onClick={() => void saveRamSettings()}>{savingRuntime ? "СОХРАНЕНИЕ…" : "СОХРАНИТЬ RAM"}</button></div><small className="runtime-hint">Изменение применяется при следующем запуске Minecraft. Не выделяй игре всю память компьютера.</small></div>
@@ -787,6 +803,16 @@ export default function App() {
       <div className="setting-row"><div><b>Журнал событий</b><small>Логи запуска, ошибки и сообщения Minecraft. Последних сообщений в памяти: {recentLogs.length}</small></div><div className="log-actions"><button className="secondary-button" onClick={() => void openLogs()}><FileText size={15}/> Открыть лог</button><button className="secondary-button" onClick={() => void showLogFolder()}><FolderOpen size={15}/> Папка логов</button></div></div>
       <div className="log-preview">{recentLogs.length ? recentLogs.slice(-8).map((line, index) => <div key={`${index}-${line}`}>{line}</div>) : <span>Сообщения Minecraft появятся здесь после запуска игры.</span>}</div>
       </section>}
+      {showNewYearGreeting && <div className="newyear-greeting-overlay">
+        <section className="newyear-greeting-dialog" role="dialog" aria-modal="true" aria-labelledby="newyear-greeting-title">
+          <div className="newyear-greeting-lights" aria-hidden="true"/>
+          <div className="newyear-greeting-tree" aria-hidden="true">🎄</div>
+          <div className="eyebrow">BEBRA STUDIO • 1 ЯНВАРЯ {new Date().getFullYear()}</div>
+          <h2 id="newyear-greeting-title">С Новым годом!</h2>
+          <p>Пусть новый год принесёт побольше приключений, крутых миров и незабываемых побед. Спасибо, что играешь вместе с BebraLauncher и BebraCraft!</p>
+          <button className="primary-small" onClick={closeNewYearGreeting}>УРА! С НОВЫМ ГОДОМ!</button>
+        </section>
+      </div>}
       {showUpdateDialog && (availableUpdate || updateError) && <div className="skinmod-overlay">
         <section className="skinmod-dialog update-dialog" role="dialog" aria-modal="true" aria-labelledby="update-title">
           <div className="eyebrow">BEBRA STUDIO • ОБНОВЛЕНИЕ</div>
@@ -820,7 +846,7 @@ export default function App() {
           </div>
         </section>
       </div>}
-      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 1.4.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
+      <div className="notice"><span>ℹ</span>{notice}</div><footer><span>© 2026 BEBRALAUNCHER • VERSION 1.5.0</span><span>СОЗДАНО ДЛЯ ИГРОКОВ <b>♥</b></span></footer>
     </main>
   </div>;
 }
