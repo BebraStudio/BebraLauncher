@@ -365,3 +365,84 @@ html[data-theme="light"] .home-support-banner b{color:#1b2d48}
 html[data-theme="light"] .home-support-banner p{color:#647791}
 html[data-theme="light"] .home-support-icon{background:#e8ddfa;color:#7043a4}
 @media(max-width:760px){.home-support-banner{align-items:flex-start;flex-wrap:wrap}.home-support-banner button{margin-left:51px}}
+
+
+/* BebraLauncher — New Year 2027 winter layer */
+.app-shell::before,
+.app-shell::after{
+  content:"";
+  position:fixed;
+  inset:-110vh 0 0;
+  z-index:40;
+  pointer-events:none;
+  background-repeat:repeat;
+  will-change:transform;
+}
+.app-shell::before{
+  opacity:.52;
+  background-image:
+    radial-gradient(3px 3px at 32px 48px,#eaf7ff 98%,transparent),
+    radial-gradient(2px 2px at 116px 154px,#b9dcff 98%,transparent),
+    radial-gradient(2px 2px at 204px 86px,#fff 98%,transparent),
+    radial-gradient(3px 3px at 286px 210px,#d8efff 98%,transparent);
+  background-size:320px 260px;
+  animation:bebra-snow-fall 24s linear infinite;
+}
+.app-shell::after{
+  opacity:.28;
+  background-image:
+    radial-gradient(4px 4px at 72px 92px,#fff 98%,transparent),
+    radial-gradient(3px 3px at 238px 184px,#cce7ff 98%,transparent);
+  background-size:390px 310px;
+  animation:bebra-snow-fall 38s linear infinite;
+}
+@keyframes bebra-snow-fall{
+  from{transform:translate3d(0,0,0)}
+  to{transform:translate3d(34px,110vh,0)}
+}
+.hero{
+  border-color:#37618b;
+  box-shadow:0 16px 46px #071a3455,inset 0 1px #b6e2ff24;
+  background:linear-gradient(112deg,#102f55 0%,#12345a 48%,#40243e 100%);
+}
+.hero .pill{
+  border-color:#8ecfff55;
+  background:linear-gradient(100deg,#d9f2ff1c,#ffffff0b);
+  box-shadow:0 0 22px #73c8ff16;
+}
+.hero .pill::after{
+  content:" • NEW YEAR 2027";
+  color:#f5d99a;
+  font-weight:900;
+}
+.hero h2 span{
+  color:#9bdcff;
+  text-shadow:0 0 24px #66bfff55;
+}
+.hero .play-button{
+  background:linear-gradient(110deg,#1685e8,#2c9bd5 58%,#d94859);
+  box-shadow:0 8px 24px #1685e855;
+}
+.topbar .eyebrow::after{
+  content:"  •  WINTER EDITION";
+  color:#78bde9;
+}
+html[data-theme="light"] .hero{
+  border-color:#b8d5ee;
+  background:linear-gradient(112deg,#e4f4ff 0%,#dcecff 52%,#f8e9ef 100%);
+  box-shadow:0 16px 42px #35577b18,inset 0 1px #fff;
+}
+html[data-theme="light"] .hero .pill{
+  border-color:#b6d7f0;
+  background:#ffffffa8;
+  color:#315b83;
+}
+html[data-theme="light"] .hero .pill::after{color:#a46b24}
+html[data-theme="light"] .hero h2 span{
+  color:#287db7;
+  text-shadow:none;
+}
+html[data-theme="light"] .topbar .eyebrow::after{color:#4386b5}
+@media(prefers-reduced-motion:reduce){
+  .app-shell::before,.app-shell::after{animation:none;inset:0;opacity:.16}
+}
