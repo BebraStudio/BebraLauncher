@@ -365,3 +365,173 @@ html[data-theme="light"] .home-support-banner b{color:#1b2d48}
 html[data-theme="light"] .home-support-banner p{color:#647791}
 html[data-theme="light"] .home-support-icon{background:#e8ddfa;color:#7043a4}
 @media(max-width:760px){.home-support-banner{align-items:flex-start;flex-wrap:wrap}.home-support-banner button{margin-left:51px}}
+
+
+/* BebraLauncher 1.5.0 — New Year theme */
+.app-shell::before,
+.app-shell::after{content:none}
+html[data-theme="new-year"] .app-shell::before,
+html[data-theme="new-year"] .app-shell::after{
+  content:"";
+  position:fixed;
+  inset:-110vh 0 0;
+  z-index:40;
+  pointer-events:none;
+  background-repeat:repeat;
+  will-change:transform;
+}
+html[data-theme="new-year"] .app-shell::before{
+  opacity:.58;
+  background-image:
+    radial-gradient(3px 3px at 32px 48px,#eaf7ff 98%,transparent),
+    radial-gradient(2px 2px at 116px 154px,#b9dcff 98%,transparent),
+    radial-gradient(2px 2px at 204px 86px,#fff 98%,transparent),
+    radial-gradient(3px 3px at 286px 210px,#d8efff 98%,transparent);
+  background-size:320px 260px;
+  animation:bebra-snow-fall 24s linear infinite;
+}
+html[data-theme="new-year"] .app-shell::after{
+  opacity:.3;
+  background-image:
+    radial-gradient(4px 4px at 72px 92px,#fff 98%,transparent),
+    radial-gradient(3px 3px at 238px 184px,#cce7ff 98%,transparent);
+  background-size:390px 310px;
+  animation:bebra-snow-fall 38s linear infinite;
+}
+@keyframes bebra-snow-fall{
+  from{transform:translate3d(0,0,0)}
+  to{transform:translate3d(34px,110vh,0)}
+}
+.newyear-garland{
+  display:none;
+  position:fixed;
+  z-index:45;
+  pointer-events:none;
+  top:0;
+  left:0;
+  width:100%;
+  height:31px;
+  opacity:0;
+}
+html[data-theme="new-year"] .newyear-garland{display:block;opacity:1}
+.newyear-garland::before{
+  content:"";
+  position:absolute;
+  left:-2%;
+  top:-17px;
+  width:104%;
+  height:39px;
+  border-bottom:2px solid #d5e7f2a8;
+  border-radius:0 0 50% 50%;
+}
+.newyear-garland::after{
+  content:"";
+  position:absolute;
+  left:0;
+  top:10px;
+  width:100%;
+  height:17px;
+  background-image:
+    radial-gradient(circle,#ff596d 0 4px,transparent 4.8px),
+    radial-gradient(circle,#ffd66b 0 4px,transparent 4.8px),
+    radial-gradient(circle,#6be4ad 0 4px,transparent 4.8px),
+    radial-gradient(circle,#77c9ff 0 4px,transparent 4.8px);
+  background-size:96px 17px,96px 17px,96px 17px,96px 17px;
+  background-position:0 0,24px 0,48px 0,72px 0;
+  background-repeat:repeat-x;
+  filter:drop-shadow(0 0 5px #fff8);
+  animation:newyear-lights 1.8s ease-in-out infinite alternate;
+}
+@keyframes newyear-lights{
+  from{filter:brightness(.72) drop-shadow(0 0 2px #fff5)}
+  to{filter:brightness(1.35) drop-shadow(0 0 8px #fff)}
+}
+html[data-theme="new-year"] .hero{
+  border-color:#4b8c91;
+  box-shadow:0 16px 46px #071a3455,inset 0 1px #b6ffe524;
+  background:linear-gradient(112deg,#103e46 0%,#174b54 48%,#553047 100%);
+}
+html[data-theme="new-year"] .hero .pill{
+  border-color:#9df2cf66;
+  background:linear-gradient(100deg,#d9fff21c,#ffffff0b);
+  box-shadow:0 0 22px #73ffc016;
+}
+html[data-theme="new-year"] .hero .pill::after{
+  content:" • NEW YEAR 2027";
+  color:#ffe39a;
+  font-weight:900;
+}
+html[data-theme="new-year"] .hero h2 span{
+  color:#a5f0d2;
+  text-shadow:0 0 24px #66ffbf55;
+}
+html[data-theme="new-year"] .hero .play-button{
+  background:linear-gradient(110deg,#159b70,#27b68d 58%,#d94859);
+  box-shadow:0 8px 24px #159b7055;
+}
+html[data-theme="new-year"] .topbar .eyebrow::after{
+  content:"  •  WINTER EDITION";
+  color:#8ce5c0;
+}
+html[data-theme="new-year"] .theme-switch-three button.selected{
+  background:linear-gradient(110deg,#175b50,#4b3150);
+  color:#d5ffe9;
+  box-shadow:0 0 18px #65e9b533;
+}
+html[data-theme="new-year"] .newyear-greeting-dialog{
+  background:radial-gradient(circle at 50% 0%,#275d58 0%,#152c38 48%,#171d32 100%);
+  border-color:#5b9d88;
+}
+html[data-theme="new-year"] .newyear-greeting-dialog h2{color:#d5ffe9}
+.newyear-greeting-overlay{
+  position:fixed;
+  z-index:100;
+  inset:0;
+  display:grid;
+  place-items:center;
+  padding:24px;
+  background:#050b18c9;
+  backdrop-filter:blur(9px);
+}
+.newyear-greeting-dialog{
+  position:relative;
+  width:min(440px,100%);
+  overflow:hidden;
+  padding:30px 28px 26px;
+  border:1px solid #477d78;
+  border-radius:20px;
+  background:radial-gradient(circle at 50% 0%,#244c52 0%,#14263a 54%,#171d32 100%);
+  box-shadow:0 28px 90px #0009;
+  text-align:center;
+  color:#eaf4ff;
+}
+.newyear-greeting-dialog h2{margin:8px 0 10px;color:#ffe7ad;font-size:30px}
+.newyear-greeting-dialog p{margin:0 auto 20px;max-width:350px;color:#c3d6e5;font-size:12px;line-height:1.75}
+.newyear-greeting-dialog .eyebrow{color:#a7e9c9}
+.newyear-greeting-tree{margin:10px auto 4px;font-size:86px;line-height:1.2;filter:drop-shadow(0 12px 18px #0007);animation:newyear-tree-pop .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes newyear-tree-pop{from{opacity:0;transform:translateY(18px) scale(.8)}to{opacity:1;transform:translateY(0) scale(1)}}
+.newyear-greeting-lights{
+  position:absolute;
+  left:0;
+  right:0;
+  top:0;
+  height:18px;
+  background-image:radial-gradient(circle,#ff697a 0 4px,transparent 5px),radial-gradient(circle,#ffdc7a 0 4px,transparent 5px),radial-gradient(circle,#77e4b2 0 4px,transparent 5px),radial-gradient(circle,#80caff 0 4px,transparent 5px);
+  background-size:88px 18px;
+  background-position:0 0,22px 0,44px 0,66px 0;
+  animation:newyear-lights 1.8s ease-in-out infinite alternate;
+}
+html[data-theme="light"] .newyear-greeting-dialog{
+  background:linear-gradient(145deg,#fff9e9,#eaf7f5);
+  border-color:#c4dfd4;
+  color:#1b2d48;
+}
+html[data-theme="light"] .newyear-greeting-dialog h2{color:#28735c}
+html[data-theme="light"] .newyear-greeting-dialog p{color:#526985}
+@media(prefers-reduced-motion:reduce){
+  html[data-theme="new-year"] .app-shell::before,
+  html[data-theme="new-year"] .app-shell::after,
+  .newyear-garland::after,
+  .newyear-greeting-tree,
+  .newyear-greeting-lights{animation:none}
+}
