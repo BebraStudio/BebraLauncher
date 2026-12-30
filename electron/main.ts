@@ -1387,20 +1387,11 @@ ipcMain.handle("minecraft:launch", async (event, input: { nickname: string; prof
   let root: string;
   let gameDirectory: string;
   try {
+    // Use the persistent profile directory as Minecraft's game directory.
+    // This keeps saves, servers.dat, options.txt and other user data between launches.
     root = profile.directory;
-    gameDirectory = path.join(root, ".bebra-sessions", sessionId);
-    await fs.mkdir(gameDirectory, { recursive: true });
-    // Keep game data isolated per launch while sharing downloaded Minecraft runtime data.
-    // MCLC resolves versions, libraries, and assets relative to options.root.
-    for (const sharedFolder of ["assets", "libraries", "versions", "mods", "config", "resourcepacks", "shaderpacks"]) {
-      const source = path.join(root, sharedFolder);
-      const target = path.join(gameDirectory, sharedFolder);
-      await fs.mkdir(source, { recursive: true });
-      try { await fs.symlink(source, target, process.platform === "win32" ? "junction" : "dir"); }
-      catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
-    }
+    gameDirectory = profile.directory;
+
     await fs.mkdir(root, { recursive: true });
     await prepareProfileFolders(root);
     if (profile.loader !== "vanilla") {
