@@ -294,6 +294,7 @@ export default function App() {
     void refreshVersions();
     void loadRuntimeSettings();
     void loadProfiles();
+    void loadMinecraftDirectory();
     return () => { offStatus(); offSessions(); offProgress(); offLog(); offUpdateAvailable(); offUpdateProgress(); offUpdateDownloaded(); offUpdateError(); };
   }, []);
 
